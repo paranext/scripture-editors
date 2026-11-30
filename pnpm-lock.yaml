@@ -491,7 +491,7 @@ importers:
   packages/utilities:
     dependencies:
       '@xmldom/xmldom':
-        specifier: ^0.9.10
+        specifier: ^0.9.12
         version: 0.9.12
     devDependencies:
       lexical:
