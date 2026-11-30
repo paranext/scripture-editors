@@ -53,6 +53,8 @@ Thumbs.db
 # NX
 .nx/cache
 .nx/workspace-data
+.nx/polygraph
+.nx/self-healing
 .cursor/rules/nx-rules.mdc
 .github/instructions/nx.instructions.md
 
@@ -61,5 +63,3 @@ vite.config.*.timestamp*
 vitest.config.*.timestamp*
 
 .env
-
-.nx/self-healing

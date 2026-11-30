@@ -58,6 +58,8 @@ Thumbs.db
 # NX
 .nx/cache
 .nx/workspace-data
+.nx/polygraph
+.nx/self-healing
 .cursor/rules/nx-rules.mdc
 .github/instructions/nx.instructions.md
 
@@ -90,6 +92,3 @@ docs/superpowers
 
 # Vitest coverage/report temp output
 test-output
-
-.nx/polygraph
-.nx/self-healing
