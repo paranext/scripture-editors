@@ -4,6 +4,7 @@
  * one, which nothing saves: left alone, `word1⇥word2` would save as `word1word2`. Standard view's
  * text carrier, which a paste the browser runs itself uses, keeps a pasted tab as a character.
  */
+import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import { MountedEditor, editorView, enabledViews, mountInView } from "./editorViews.test-helpers";
 import { MarkerContent, MarkerObject, Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
@@ -166,39 +167,7 @@ describe("pasting a tab into Standard view", () => {
   });
 
   it("saves a tab as a space when the paste reads the clipboard itself", async () => {
-    class FakeDataTransfer {
-      readonly store = new Map<string, string>();
-      readonly files = [];
-      get types() {
-        return [...this.store.keys()];
-      }
-      setData(format: string, data: string) {
-        this.store.set(format, data);
-      }
-      getData(format: string) {
-        return this.store.get(format) ?? "";
-      }
-    }
-    class FakeClipboardEvent {
-      readonly clipboardData: FakeDataTransfer;
-      constructor(_type: string, init: { clipboardData: FakeDataTransfer }) {
-        this.clipboardData = init.clipboardData;
-      }
-      preventDefault() {
-        return undefined;
-      }
-    }
-    vi.stubGlobal("DataTransfer", FakeDataTransfer);
-    vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      clipboard: {
-        read: async () => [
-          { types: ["text/plain"], getType: async () => ({ text: async () => "a\tb " }) },
-        ],
-      },
-      permissions: { query: async () => ({ state: "granted" }) },
-    });
+    stubAsyncClipboard("a\tb ");
     const mounted = await mount("standard", "off");
 
     await act(async () => {

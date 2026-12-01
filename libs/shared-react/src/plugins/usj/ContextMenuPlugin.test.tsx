@@ -9,7 +9,12 @@
  */
 import { ClipboardPlugin } from "./ClipboardPlugin";
 import { ContextMenuPlugin } from "./ContextMenuPlugin";
-import { baseTestEnvironment, pressKeyThroughDom, settle } from "./react-test.utils";
+import {
+  baseTestEnvironment,
+  pressKeyThroughDom,
+  settle,
+  stubAsyncClipboard,
+} from "./react-test.utils";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -849,42 +854,6 @@ describe("ContextMenuPlugin — Paste", () => {
 describe("ContextMenuPlugin — Paste as Plain Text through a transform", () => {
   const PASTE_OPTION = 2;
   const PASTE_PLAIN_OPTION = 3;
-
-  /** Stands in the async clipboard the paste options read, holding `text` as its one flavor. */
-  function stubAsyncClipboard(text: string): void {
-    class FakeDataTransfer {
-      private readonly store = new Map<string, string>();
-      readonly files = [];
-      get types() {
-        return [...this.store.keys()];
-      }
-      setData(format: string, data: string) {
-        this.store.set(format, data);
-      }
-      getData(format: string) {
-        return this.store.get(format) ?? "";
-      }
-    }
-    class FakeClipboardEvent extends Event {
-      readonly clipboardData: FakeDataTransfer;
-      constructor(type: string, init: { clipboardData: FakeDataTransfer }) {
-        super(type);
-        this.clipboardData = init.clipboardData;
-      }
-    }
-    vi.stubGlobal("DataTransfer", FakeDataTransfer);
-    vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      clipboard: {
-        read: async () => [
-          { types: ["text/plain"], getType: async () => ({ text: async () => text }) },
-        ],
-        readText: async () => text,
-      },
-      permissions: { query: async () => ({ state: "granted" }) },
-    });
-  }
 
   afterEach(() => {
     vi.unstubAllGlobals();

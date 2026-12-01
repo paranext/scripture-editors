@@ -15,8 +15,13 @@ import { isExactShortcutMatch } from "lexical";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { LoggerBasic } from "shared";
 
-/** The modifier that makes a key a clipboard shortcut: Cmd on Apple platforms, Ctrl elsewhere. */
-const CONTROL_OR_META = { ctrlKey: !IS_APPLE, metaKey: IS_APPLE };
+/**
+ * The modifier that makes a key a clipboard shortcut: Cmd on Apple platforms, Ctrl elsewhere. The
+ * other one may be held or not (Cmd+Ctrl+V on macOS is still a paste); Alt may not.
+ */
+const CONTROL_OR_META = IS_APPLE
+  ? ({ metaKey: true, ctrlKey: "any" } as const)
+  : ({ ctrlKey: true, metaKey: "any" } as const);
 
 /**
  * Takes the editor's copy, cut and paste shortcuts (Ctrl/Cmd+C, X, V and Shift+V), guards

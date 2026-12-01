@@ -115,7 +115,8 @@ export interface UsfmFragmentOptions {
 
 const VERSE_MARKER = "v";
 const CHAPTER_MARKER = "c";
-const FIGURE_MARKER = "fig";
+/** A figure's marker, which the tokenizer reads a `\fig …\fig*` with attributes as a figure by. */
+export const FIGURE_MARKER = "fig";
 const TABLE_ROW_MARKER = "tr";
 const SIDEBAR_MARKER = "esb";
 const SIDEBAR_END_MARKER = "esbe";

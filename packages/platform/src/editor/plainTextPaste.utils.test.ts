@@ -15,6 +15,27 @@ describe("usfmToPlainProse", () => {
     );
   });
 
+  it("pastes the ticket's Psalm 1:2 copy as its words, footnote inline", () => {
+    // WEB PSA 1:2 as Standard view copies it (`libs/test-data/src/data/WEB-PSA.usx.ts`).
+    expect(
+      prose(
+        "\\v 2 but his delight is in Yahweh’s\\f + \\fr 1:2 \\ft “Yahweh” is God’s proper Name, sometimes rendered “LORD” (all caps) in other translations.\\f* law.",
+      ),
+    ).toBe(
+      "but his delight is in Yahweh’s 1:2 “Yahweh” is God’s proper Name, sometimes rendered “LORD” (all caps) in other translations. law.",
+    );
+  });
+
+  it("puts a cross reference's words inline", () => {
+    expect(prose("law\\x - \\xo 1:2 \\xt Ps 119:97\\x* day")).toBe("law 1:2 Ps 119:97 day");
+  });
+
+  it("puts the words of a quotation inside a footnote inline", () => {
+    expect(
+      prose("Yahweh’s\\f + \\fr 1:2 \\fq Yahweh\\fq* \\ft is God’s \\+nd Name\\+nd*.\\f* law."),
+    ).toBe("Yahweh’s 1:2 Yahweh is God’s Name. law.");
+  });
+
   it("drops a char style's markers", () => {
     expect(prose("the \\nd Lord\\nd* said")).toBe("the Lord said");
   });
@@ -180,10 +201,15 @@ describe("usfmToPlainProse", () => {
   });
 
   it("reads a bare backslash that opens a line as a paragraph whose marker has no name", () => {
+    // A minimized Standard-view copy: it starts mid-line (`. `), then two lines open with the bare
+    // `\` Standard view writes for a nameless paragraph, and an empty `\bd` with no closer ends the
+    // middle line. Each nameless paragraph becomes a line of prose; the verse number goes.
     expect(prose(". \n\\ 2 \\v 2 A \\bd \n\\ te")).toBe(". \n2 A \nte");
   });
 
   it("keeps a stray `\\*` that ends no attribute tail at the text's start as its bytes", () => {
+    // A minimized Standard-view copy: `\t-s` opens a later line and leaves no text, and the `\*`
+    // after it is mid-text, not the attribute tail at the text's very start that is dropped.
     expect(prose("s \n\\t-s \\* and t-e\n\\p Fo")).toBe("s \n\\* and t-e\nFo");
   });
 
@@ -248,16 +274,16 @@ describe("usfmToPlainProse", () => {
     expect(prose('n Pilate"\\*quoted \\nd Lord\\nd* end')).toBe('n Pilate"\\*quoted Lord end');
   });
 
-  it("writes no prose for milestones and comments, and adds no comment id of its own", () => {
+  it("writes no prose for milestones and comments, and reports no comment ids", () => {
     const addMissingComments = vi.fn<(usjCommentIds: string[]) => void>();
-    // Installs the spy as the adaptor's comment callback. The ids it is handed are whatever the
-    // adaptor holds from the last load, so only the pasted comment's own id is checked for.
+    // Installs the spy as the adaptor's comment callback, as a loaded editor does. The conversion
+    // is throwaway, so it must not re-report that load's comment ids (a thread deleted since would
+    // come back as a placeholder), nor report the pasted comment's own.
     initialize({ addMissingComments }, undefined);
     try {
       expect(prose('a \\qt-s |sid="x"\\*b\\qt-e\\* c')).toBe("a b c");
       expect(prose('a \\zmsc-s |sid="c1"\\*b\\zmsc-e |eid="c1"\\* c')).toBe("a b c");
-      expect(addMissingComments).toHaveBeenCalled();
-      expect(addMissingComments.mock.calls.flatMap(([ids]) => ids)).not.toContain("c1");
+      expect(addMissingComments).not.toHaveBeenCalled();
     } finally {
       // `initialize` ignores undefined, so this does not uninstall the spy. That is harmless:
       // Vitest isolates files, and no later test in this file serializes.
@@ -265,7 +291,7 @@ describe("usfmToPlainProse", () => {
     }
   });
 
-  it("leaves the text unchanged, and warns, when the conversion throws", () => {
+  it("leaves the text unchanged, and logs an error, when the conversion throws", () => {
     const throwingGetMarker: MarkerLookup = () => {
       throw new Error("no stylesheet");
     };
@@ -273,6 +299,6 @@ describe("usfmToPlainProse", () => {
     expect(usfmToPlainProse("\\nd x\\nd*", { getMarker: throwingGetMarker, logger })).toBe(
       "\\nd x\\nd*",
     );
-    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });

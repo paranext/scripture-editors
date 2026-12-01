@@ -213,7 +213,7 @@ refused. The public surface grew substantially; nothing was removed.
   to the text a Formatted-view copy of it writes: a note's words go inline, and markers, verse
   numbers and figures leave no text (an optional break stays `//`). A copy with no prose, such as
   `\v 5 ` alone, pastes nothing. Paste (Ctrl+V) is unchanged, and so is Paste as Plain Text in the
-  other views. The clipboard shortcuts also work on keyboard layouts whose letters are not Latin.
+  other views.
 - **A paste over a range across a char span's edge replaces only the selected text**, in the views
   that hide markers, as typing over one already did. It used to pull the text after the range into
   the span, and with nested spans put it ahead of the text it followed.
@@ -396,6 +396,11 @@ refused. The public surface grew substantially; nothing was removed.
 
 ### Fixed
 
+- **The editor's clipboard shortcuts work on keyboard layouts whose letters are not Latin.** On a
+  Russian, Greek or Arabic layout, Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+Shift+V (Cmd on macOS) were not
+  taken by the editor, because the key reports its own letter; the browser handled them instead,
+  so Ctrl+Shift+V pasted without the editor's plain-text handling. They are now matched by the
+  physical key, as Latin layouts type that letter on it.
 - **A marker settle keeps the Unicode line separators (U+2028) a paragraph holds.** Typing a marker
   into such a paragraph, or any edit whose settle re-reads its text, dropped each U+2028, in
   Standard view and the Unformatted view. They stay characters, as in Paratext 9.

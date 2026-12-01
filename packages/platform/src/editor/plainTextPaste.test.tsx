@@ -3,6 +3,7 @@
  * on the clipboard; Paste rebuilds it as a footnote, while Paste as Plain Text puts its words in the
  * line. Every way to ask for one (the editor ref, Ctrl+Shift+V, the context menu) pastes the same.
  */
+import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import { editorView, MountedEditor, mountInView } from "./editorViews.test-helpers";
 import { MarkerContent, Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
@@ -26,44 +27,6 @@ const AFTER_POSSESSIVE = { jsonPath: PARA_TEXT, offset: "Yahweh’s".length };
 async function settle(): Promise<void> {
   await act(async () => {
     for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
-
-/** Stands in the async clipboard the ref's paste and the paste shortcuts read, holding `text`. */
-function stubAsyncClipboard(text: string): void {
-  class FakeDataTransfer {
-    private readonly store = new Map<string, string>();
-    readonly files = [];
-    get types() {
-      return [...this.store.keys()];
-    }
-    setData(format: string, data: string) {
-      this.store.set(format, data);
-    }
-    getData(format: string) {
-      return this.store.get(format) ?? "";
-    }
-  }
-  class FakeClipboardEvent extends Event {
-    readonly clipboardData: FakeDataTransfer;
-    constructor(type: string, init: { clipboardData: FakeDataTransfer }) {
-      super(type);
-      this.clipboardData = init.clipboardData;
-    }
-  }
-  vi.stubGlobal("DataTransfer", FakeDataTransfer);
-  vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
-  vi.stubGlobal("navigator", {
-    ...navigator,
-    clipboard: {
-      read: async () => [
-        { types: ["text/plain"], getType: async () => ({ text: async () => text }) },
-      ],
-      readText: async () => text,
-      write: async () => undefined,
-      writeText: async () => undefined,
-    },
-    permissions: { query: async () => ({ state: "granted" }) },
   });
 }
 

@@ -1,6 +1,6 @@
 import { ClipboardPlugin } from "./ClipboardPlugin";
 import { copySelection, PlainTextPasteTransform } from "./clipboard.utils";
-import { baseTestEnvironment, settle } from "./react-test.utils";
+import { baseTestEnvironment, settle, stubAsyncClipboard } from "./react-test.utils";
 import { objectKlassEquals } from "@lexical/utils";
 import { act } from "@testing-library/react";
 import {
@@ -221,6 +221,27 @@ describe("ClipboardPlugin — paste keys are unaffected", () => {
     // now follow must not reach these.
     expect((await pressShortcut(editor, "v")).defaultPrevented).toBe(true);
     expect((await pressShortcut(editor, "v", true)).defaultPrevented).toBe(true);
+  });
+
+  it("claims the chords with the platform's other modifier held too, but not with Alt", async () => {
+    const { editor, text } = await clipboardEnvironment();
+    await act(async () => editor.update(() => text.select(3, 3)));
+    const rootElement = editor.getRootElement();
+    if (!rootElement) throw new Error("editor has no root element to press a key on");
+    const press = async (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      await act(async () => {
+        rootElement.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+
+    // Cmd+Ctrl+V on macOS, Ctrl+Win+V elsewhere: the chord's own modifier decides, as it always has.
+    expect(await press({ key: "v", ctrlKey: true, metaKey: true })).toBe(true);
+    expect(await press({ key: "v", ctrlKey: true, metaKey: true, shiftKey: true })).toBe(true);
+    // Alt held is not a clipboard chord (macOS's Paste and Match Style is the browser's own).
+    expect(await press({ key: "v", ctrlKey: true, altKey: true })).toBe(false);
+    expect(await press({ key: "v", ctrlKey: true, altKey: true, shiftKey: true })).toBe(false);
   });
 });
 
@@ -485,42 +506,6 @@ describe("ClipboardPlugin — a tab becomes a space", () => {
     });
   });
 });
-
-/** Stands in the async clipboard the paste shortcuts read, holding `text` as its one flavor. */
-function stubAsyncClipboard(text: string): void {
-  class FakeDataTransfer {
-    private readonly store = new Map<string, string>();
-    readonly files = [];
-    get types() {
-      return [...this.store.keys()];
-    }
-    setData(format: string, data: string) {
-      this.store.set(format, data);
-    }
-    getData(format: string) {
-      return this.store.get(format) ?? "";
-    }
-  }
-  class FakeClipboardEvent extends Event {
-    readonly clipboardData: FakeDataTransfer;
-    constructor(type: string, init: { clipboardData: FakeDataTransfer }) {
-      super(type);
-      this.clipboardData = init.clipboardData;
-    }
-  }
-  vi.stubGlobal("DataTransfer", FakeDataTransfer);
-  vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
-  vi.stubGlobal("navigator", {
-    ...navigator,
-    clipboard: {
-      read: async () => [
-        { types: ["text/plain"], getType: async () => ({ text: async () => text }) },
-      ],
-      readText: async () => text,
-    },
-    permissions: { query: async () => ({ state: "granted" }) },
-  });
-}
 
 describe("ClipboardPlugin — Paste as Plain Text through a transform", () => {
   const upperCase: PlainTextPasteTransform = (text) => text.toUpperCase();

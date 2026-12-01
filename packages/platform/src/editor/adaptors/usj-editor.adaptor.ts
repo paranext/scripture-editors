@@ -226,10 +226,15 @@ export function reset(callerCountValue = 0) {
  * part of the tree: the reverse adaptor is handed the version to stamp, so any version loads.
  *
  * Reads module state set by {@link initialize}/{@link reset}; call those first on a fresh load.
+ *
+ * @param reportsComments - Whether to hand the comment ids collected since the last
+ *   {@link initialize} to the `addMissingComments` callback. Defaults to `true`. Pass `false` for a
+ *   throwaway conversion that loads no document, so it does not report another load's ids again.
  */
 export function serializeEditorState(
   usj: Usj | undefined,
   viewOptions?: ViewOptions,
+  reportsComments = true,
 ): SerializedEditorState {
   // use default view options if no `viewOptions`
   _viewOptions = viewOptions ?? getDefaultViewOptions();
@@ -252,7 +257,7 @@ export function serializeEditorState(
     children = [emptyImpliedParaNode];
   }
 
-  addMissingComments?.(commentIds);
+  if (reportsComments) addMissingComments?.(commentIds);
   return {
     root: {
       children,

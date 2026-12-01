@@ -5,6 +5,7 @@
  * U+001A (or any other C0 control character but tab, line feed and carriage return) that comes in
  * from outside comes in as a space, so it can never be saved as a no-break space.
  */
+import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import {
   EditorViewName,
   editorView,
@@ -459,42 +460,7 @@ describe("the stand-in for a stored no-break space", () => {
     });
 
     it("pastes through the async clipboard read the same way", async () => {
-      class FakeDataTransfer {
-        readonly store = new Map<string, string>();
-        readonly files = [];
-        get types() {
-          return [...this.store.keys()];
-        }
-        setData(format: string, data: string) {
-          this.store.set(format, data);
-        }
-        getData(format: string) {
-          return this.store.get(format) ?? "";
-        }
-      }
-      class FakeClipboardEvent {
-        readonly clipboardData: FakeDataTransfer;
-        constructor(_type: string, init: { clipboardData: FakeDataTransfer }) {
-          this.clipboardData = init.clipboardData;
-        }
-        preventDefault() {
-          return undefined;
-        }
-      }
-      vi.stubGlobal("DataTransfer", FakeDataTransfer);
-      vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
-      vi.stubGlobal("navigator", {
-        ...navigator,
-        clipboard: {
-          read: async () => [
-            {
-              types: ["text/plain"],
-              getType: async () => ({ text: async () => `x${NBSP}y\u001Az` }),
-            },
-          ],
-        },
-        permissions: { query: async () => ({ state: "granted" }) },
-      });
+      stubAsyncClipboard(`x${NBSP}y\u001Az`);
       const mounted = await mountInView(usjWith(["ab"]), standardOn);
       await select(mounted.lexical, "ab", 1);
 
