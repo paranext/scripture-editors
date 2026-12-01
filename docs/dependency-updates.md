@@ -45,9 +45,9 @@ form-data@>=4.0.0 <4.0.6: ">=4.0.6 <5"
 ```
 
 This is why the `overrides:` list in `pnpm-workspace.yaml` is long: most entries pin a transitive
-dependency that no parent bump would have reached. A few are different — `axios@<1.15.2` guards a
-_direct_ dependency, acting as a version floor rather than reaching past a parent. PR #477 added four
-entries in one pass, of both kinds.
+dependency that no parent bump would have reached. A few are different — the `axios` entry was
+written to guard a _direct_ dependency (`tools/usfm-markers`), acting as a version floor rather than
+reaching past a parent. PR #477 added four entries in one pass, of both kinds.
 
 **The practical rule: never infer that a security bump worked. Re-run `pnpm audit` and confirm the
 specific advisory is gone.**
@@ -402,11 +402,12 @@ Rules for the values themselves:
 
   `path-to-regexp@<0.1.13: ">=0.1.13 <9"` sat in this file for months and is the pattern to avoid:
   that `<9` let express's declared `0.1.12` resolve to 8.4.2. #542 corrected it to
-  `">=0.1.13 <0.2"`. Two entries still carry the loose form and should be tightened when next
-  touched — `tmp@<0.2.6: ">=0.2.6 <1"` (nx declares `~0.2.1`, so `<0.3` is the right bound) and
-  `adm-zip@<0.6.0: ">=0.6.0 <1"`. adm-zip is the forced case from step 4 — its only fix is across
-  the boundary — but the ceiling should still be tight at `<0.7`; it is the floor that has to cross,
-  not the cap.
+  `">=0.1.13 <0.2"`. Tighten any entry capped above the major its consumer declares (for a `0.x`
+  package, any cap of `<1`) when you next touch it. The declared-vs-resolved check under
+  [Finding them](#finding-them) shows the ones that have already moved a consumer; the rest only
+  show up by reading the values. The forced case from step 4 still takes a tight cap: when the only
+  fix is across the boundary, the floor has to cross it, but the cap stays at the floor's own major
+  (`">=0.6.1 <0.7"`, not `<1`).
 
   Uncapped values had already done damage here, not merely risked it. #522 found four overrides that
   had silently walked their package across a major — `svgo` 3.x → 4.0.1, `path-to-regexp` 0.1.x →

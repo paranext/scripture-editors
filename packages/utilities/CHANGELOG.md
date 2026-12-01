@@ -50,3 +50,13 @@ tags the release but does not edit this file; see the README's "Releasing" secti
   as formatting whitespace. ParatextData writes USX as XML 1.0, so the converter now reads it by
   those rules: CR LF and a lone CR still become a line feed, and the three characters come back as
   they are stored.
+
+### Security
+
+- `@xmldom/xmldom` is now required at `^0.9.12` (was `^0.9.10`), past its published security
+  advisories GHSA-6mj3-qw4j-hgrw, GHSA-g53g-w8rj-fmg7, GHSA-w2rr-34g9-rvrj, GHSA-4w3w-2rp5-g8jm,
+  GHSA-c7q8-3ch8-vqpv, GHSA-27p8-2357-5qqv, GHSA-3px3-54cx-rmw9, GHSA-vr34-hp96-76pp,
+  GHSA-8344-3jmq-59r6, GHSA-965w-775f-mr7g, GHSA-93r5-fhx6-vmg9 and GHSA-jxjr-3g7g-3944 (high),
+  and GHSA-6gmq-8vp8-gcm6 and GHSA-6h8r-xr42-gp59 (moderate). This package does not bundle xmldom;
+  the raised range moves a project that has 0.9.10 or 0.9.11 locked onto 0.9.12 when it updates
+  this package.
