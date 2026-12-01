@@ -33,11 +33,13 @@ import {
   $isSomeChapterNode,
   $isSomeParaNode,
   $isSynthesizedMarkerNode,
+  $isTypedMarkNode,
   $lastPiece,
   $logicalNextSibling,
   $logicalOffset,
   $logicalPreviousSibling,
   $logicalText,
+  $nodeBeforeBoundaryThroughMarks,
   $pieceHead,
   $placeCaretAtBoundary,
   ParaLikeNode,
@@ -850,7 +852,9 @@ export function $mergeParaIntoPrevious(para: SomeParaNode): void {
  * the boundary after it otherwise — never inside it, so never inside a collapsed note's hidden
  * body. With no `child`, or only the paragraph's marker (a gutter glyph, or Standard view's editable
  * marker and its separator), the paragraph has no content before that point, and the caret goes to
- * its content start: never into the marker, where the next keystroke would rename it.
+ * its content start: never into the marker, where the next keystroke would rename it. An annotation
+ * mark is read through: after a mark that ends in text, the caret goes to the end of that text, as
+ * it would with no mark.
  *
  * Mutating: call inside `editor.update()`.
  *
@@ -858,9 +862,14 @@ export function $mergeParaIntoPrevious(para: SomeParaNode): void {
  * @param child - The child of `para` the caret follows.
  */
 export function $placeCaretAfterParaChild(para: ParaLikeNode, child: LexicalNode | null): void {
-  if (!child || $isSynthesizedMarkerNode(child) || $isMarkerTrailingSeparator(child))
+  if (!child || $isSynthesizedMarkerNode(child) || $isMarkerTrailingSeparator(child)) {
     $placeCaretAtParaContentStart(para);
-  else if ($isTextNode(child)) $placeCaretAtEnd(child);
+    return;
+  }
+  const last = $isTypedMarkNode(child)
+    ? $nodeBeforeBoundaryThroughMarks(para, child.getIndexWithinParent() + 1)
+    : child;
+  if ($isTextNode(last)) $placeCaretAtEnd($lastPiece(last));
   else $placeCaretAtBoundary(para, child.getIndexWithinParent() + 1);
 }
 

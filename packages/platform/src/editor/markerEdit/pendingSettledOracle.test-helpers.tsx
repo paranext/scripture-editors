@@ -823,7 +823,7 @@ function modifyByCharacter(
  * keystroke case first runs rather than when this module loads, so a test file that only imports
  * this module's corpus keeps whichever `modify` it installs itself.
  */
-function installModifyByCharacter(): void {
+export function installModifyByCharacter(): void {
   if (typeof Selection !== "undefined" && !("modify" in Selection.prototype))
     Object.defineProperty(Selection.prototype, "modify", {
       configurable: true,
