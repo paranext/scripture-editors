@@ -235,9 +235,7 @@ describe("Paste as Plain Text in Standard view", () => {
 
     await pressCtrlShiftV(mounted);
 
-    expect(paraText(mounted)).toBe(
-      `Yahweh’s${FOOTNOTE_USFM.replaceAll("\\", "")} law.`,
-    );
+    expect(paraText(mounted)).toBe(`Yahweh’s${FOOTNOTE_USFM.replaceAll("\\", "")} law.`);
     expect(onRemoved).toHaveBeenCalledTimes(1);
     expect(onRemoved).toHaveBeenCalledWith({ source: "paste", removed: ["\\"] });
   });
