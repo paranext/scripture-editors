@@ -52,6 +52,7 @@ import {
 import { $getMarkerMenuContext } from "./markerMenu/markerMenuContext.utils";
 import { MarkersViewCopyPlugin } from "./MarkersViewCopyPlugin";
 import { ParaMarkerPrefixGuardPlugin } from "./ParaMarkerPrefixGuardPlugin";
+import { usfmToPlainProse } from "./plainTextPaste.utils";
 import {
   isLiveSettledIdentical,
   SettledPositionContext,
@@ -191,6 +192,7 @@ import {
   getEditorDelta,
   getInsertedNodeKey,
   getViewClassList,
+  hasStandardViewWhitespace,
   HiddenContentDeleteGuardPlugin,
   HIDDEN_VIEW_CLIPBOARD_NAMESPACE,
   isBlockVerseLayout,
@@ -209,6 +211,7 @@ import {
   ParaNodePlugin,
   pasteSelection,
   pasteSelectionAsPlainText,
+  PlainTextPasteTransform,
   readLatest,
   releaseTagsAfterNextCommit,
   SelectionRange,
@@ -653,6 +656,29 @@ const Editor = forwardRef(function Editor<TLogger extends LoggerBasic>(
     },
     [stableLogger],
   );
+  // In Standard view and its footnote editors, a copied footnote or character span is USFM that the
+  // paste would tokenize back into a note or span. Paste as Plain Text pastes its words instead: the
+  // prose a hidden-marker copy of the same selection writes. The conversion reads the text the way
+  // Standard view's paste does, so it is built only where Standard view's whitespace rules hold.
+  // The Unformatted view, whose markers are editable too, is not one of those: it would store the
+  // `~` the prose spells a no-break space with. A view with hidden markers keeps its own plain-text
+  // paste, from which `UnstorableTextPlugin` removes every `\` and `//`.
+  const plainTextPasteTransform = useMemo<PlainTextPasteTransform | undefined>(
+    () =>
+      hasStandardViewWhitespace(viewOptions)
+        ? (text) =>
+            usfmToPlainProse(text, {
+              getMarker: markerLookup,
+              allowInvisibleCharacters: viewOptions?.allowInvisibleCharacters,
+              logger: stableLogger,
+            })
+        : undefined,
+    [viewOptions, markerLookup, stableLogger],
+  );
+  // Read through a ref so the imperative handle never pastes through a transform from an earlier
+  // view.
+  const plainTextPasteTransformRef = useRef(plainTextPasteTransform);
+  plainTextPasteTransformRef.current = plainTextPasteTransform;
 
   // Annotations address the loaded document, so they wait for the load in flight.
   // `LoadStatePlugin` reports each load's start in the layout phase of the commit that renders it,
@@ -1167,7 +1193,12 @@ const Editor = forwardRef(function Editor<TLogger extends LoggerBasic>(
     },
     pastePlainText() {
       assertEditable("paste as plain text");
-      if (editorRef.current) pasteSelectionAsPlainText(editorRef.current, loggerRef.current);
+      if (editorRef.current)
+        pasteSelectionAsPlainText(
+          editorRef.current,
+          loggerRef.current,
+          plainTextPasteTransformRef.current,
+        );
     },
     getUsj() {
       return readSettledUsj();
@@ -2197,6 +2228,7 @@ const Editor = forwardRef(function Editor<TLogger extends LoggerBasic>(
               it (UnstorableTextPlugin, StructureKeyboardPlugin). */}
           <ClipboardPlugin
             pastesAsClipboardRead={viewOptions?.markerMode !== "hidden"}
+            plainTextPasteTransform={plainTextPasteTransform}
             logger={stableLogger}
           />
           {/* Editable marker modes require literal backslash input (the marker-edit engine and
@@ -2218,7 +2250,11 @@ const Editor = forwardRef(function Editor<TLogger extends LoggerBasic>(
           />
           {viewOptions?.markerMode === "visible" && <CommandMenuPlugin logger={stableLogger} />}
           {hasBuiltInContextMenu && (
-            <ContextMenuPlugin options={contextMenuOptions} logger={stableLogger} />
+            <ContextMenuPlugin
+              options={contextMenuOptions}
+              plainTextPasteTransform={plainTextPasteTransform}
+              logger={stableLogger}
+            />
           )}
           {/* Must mount before every plugin with a CRITICAL cut handler (MarkerEditPlugin,
               OpaqueBlockGuardPlugin, StructureKeyboardPlugin). Its CRITICAL fit shortens the
