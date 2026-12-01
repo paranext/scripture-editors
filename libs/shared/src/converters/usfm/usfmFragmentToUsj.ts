@@ -665,8 +665,20 @@ const ATTRIBUTE_PAIR_REGEX = /([-\w]+)\s*=\s*"(.*?)"/g;
  * so the same normalization must run before matching — without it the value capture (`.`
  * never matches a line terminator) fails on a wrapped value and the whole string would
  * leak into the default attribute.
+ *
+ * Matched as whole whitespace runs, each then kept or collapsed by whether it holds a line break:
+ * a pattern that requires the break in the middle of the run backtracks at every start position
+ * of a long run without one, taking quadratic time on text a paste can supply.
  */
-const ATTRIBUTE_LINE_BREAK_RUN_REGEX = /[\s\u200B]*[\n\r][\s\u200B]*/g;
+const ATTRIBUTE_WHITESPACE_RUN_REGEX = /[\s\u200B]+/g;
+const LINE_BREAK_REGEX = /[\n\r]/;
+
+/** Replaces each whitespace run in `text` that holds a line break with one space. */
+function collapseLineBreakRuns(text: string): string {
+  return text.replace(ATTRIBUTE_WHITESPACE_RUN_REGEX, (run) =>
+    LINE_BREAK_REGEX.test(run) ? " " : run,
+  );
+}
 
 /**
  * USFM 3 default attribute per marker (subset; unmapped bare values stay literal).
@@ -738,7 +750,7 @@ function parseAttributeText(
   nbspSpelling?: string,
 ): { [attributeName: string]: string } | undefined {
   const toValue = (value: string) => toUsjAttributeValue(value, nbspSpelling);
-  const regularizedText = attributeText.replace(ATTRIBUTE_LINE_BREAK_RUN_REGEX, " ");
+  const regularizedText = collapseLineBreakRuns(attributeText);
   // Null-prototype accumulator: on a plain `{}`, `attributes["__proto__"] = value` hits
   // Object.prototype's accessor and is a silent no-op, so an attribute literally named
   // `__proto__` would parse successfully and lose its pair. An own property on a null-prototype

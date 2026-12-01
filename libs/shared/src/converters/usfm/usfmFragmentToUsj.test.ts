@@ -633,6 +633,23 @@ describe("usfmFragmentToUsjContent — verse, chapter, note, milestone, attribut
         ],
       },
     ]);
+    // The whole whitespace run around a line break becomes one space; a run with no line break
+    // is kept as it is.
+    expect(usfmFragmentToUsjContent('\\p one \\ts-s |sid="a \t\r\n ​b  c"\\* two')).toEqual([
+      {
+        type: "para",
+        marker: "p",
+        content: ["one ", { type: "ms", marker: "ts-s", sid: "a b  c" }, " two"],
+      },
+    ]);
+  });
+
+  it("reads a long whitespace run in an attribute list in linear time", () => {
+    const run = " \t".repeat(50_000);
+    const start = performance.now();
+    usfmFragmentToUsjContent(`\\p one \\ts-s |sid="a${run}b"\\* two`);
+    // A backtracking pattern takes many seconds on this input; a linear scan takes milliseconds.
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 
   it("tokenizes // as an optbreak wherever it appears in text (PT9 spec-blind scan)", () => {
