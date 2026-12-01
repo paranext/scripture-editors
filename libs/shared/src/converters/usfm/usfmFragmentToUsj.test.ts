@@ -652,6 +652,22 @@ describe("usfmFragmentToUsjContent — verse, chapter, note, milestone, attribut
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 
+  it("reads a long run of name characters in an attribute list in linear time", () => {
+    const run = "-".repeat(50_000);
+    const start = performance.now();
+    const content = usfmFragmentToUsjContent(`\\p one \\w word|${run}\\w* two`);
+    // A pattern that retries the name at every position in the run takes many seconds here.
+    expect(performance.now() - start).toBeLessThan(2_000);
+    // No `=` anywhere, so the whole run is the bare default-attribute value.
+    expect(content).toEqual([
+      {
+        type: "para",
+        marker: "p",
+        content: ["one ", { type: "char", marker: "w", content: ["word"], lemma: run }, " two"],
+      },
+    ]);
+  });
+
   it("tokenizes // as an optbreak wherever it appears in text (PT9 spec-blind scan)", () => {
     expect(usfmFragmentToUsjContent("\\p before // after //")).toEqual([
       {

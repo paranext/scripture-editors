@@ -653,7 +653,14 @@ export function isAttributeMarker(marker: string): boolean {
   return attributeMarker(marker) !== undefined;
 }
 
-const ATTRIBUTE_PAIR_REGEX = /([-\w]+)\s*=\s*"(.*?)"/g;
+/**
+ * One `name="value"` pair, or — with the `="value"` part absent — a bare run of name characters,
+ * which the caller discards. Making the pair suffix optional means each run of name characters is
+ * consumed by a single match: a required suffix that fails would retry the name at every position
+ * inside the run, which is quadratic on a long run such as pasted `-----`. A start inside a run can
+ * never succeed where the run's own start failed, so the pairs found are unchanged.
+ */
+const ATTRIBUTE_PAIR_REGEX = /([-\w]+)(?:\s*=\s*"(.*?)")?/g;
 
 /**
  * Whitespace run containing a line break, inside attribute text. ParatextData regularizes
@@ -756,7 +763,9 @@ function parseAttributeText(
   // `__proto__` would parse successfully and lose its pair. An own property on a null-prototype
   // object survives spread and JSON like any other key.
   const attributes: { [attributeName: string]: string } = Object.create(null);
-  const pairs = [...regularizedText.matchAll(ATTRIBUTE_PAIR_REGEX)];
+  const pairs = [...regularizedText.matchAll(ATTRIBUTE_PAIR_REGEX)].filter(
+    (pair) => pair[2] !== undefined,
+  );
   if (pairs.length > 0) {
     // The pairs must account for the WHOLE list, with nothing but whitespace between and after
     // them. The regex is global, so without this it happily skips over anything it cannot match:
