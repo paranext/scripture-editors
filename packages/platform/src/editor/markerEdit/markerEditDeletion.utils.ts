@@ -348,11 +348,21 @@ export function $prepareReplaceSelection(context: MarkerEditContext): void {
     return;
   }
   $armWholeParaDeletion(context);
-  // A glyph an annotation cut is removed from as one text, as the uncut glyph is: removing a
-  // whole piece would take its node, and the caret with it, out of the glyph.
+  $removeGlyphRangeTypedOver(selection);
+}
+
+/**
+ * Removes `selection`'s range, which holds a glyph, before text replaces it. A glyph an annotation
+ * cut is removed from as one text, as the uncut glyph is: removing a whole piece would take its
+ * node, and the caret with it, out of the glyph. The caret the removal leaves at a glyph's start is
+ * in the glyph, as with no mark before it ({@link CARET_IN_GLYPH_TAG}), so the text typed next goes
+ * into the glyph.
+ *
+ * Mutating: call inside `editor.update()`, before the insertion that replaces the range.
+ */
+export function $removeGlyphRangeTypedOver(selection: RangeSelection): void {
   $joinCarriersAtSelection();
   selection.removeText();
-  // The caret this removal leaves at a glyph's start is in the glyph, as with no mark before it.
   const { anchor } = selection;
   if (selection.isCollapsed() && anchor.type === "text" && anchor.offset === 0) {
     if ($isMarkerNode(anchor.getNode())) $addUpdateTag(CARET_IN_GLYPH_TAG);

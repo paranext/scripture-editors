@@ -11,6 +11,7 @@ import {
   $noteDeletionTransform,
   $paraMarkerDeletionTransform,
   $prepareReplaceSelection,
+  $removeGlyphRangeTypedOver,
 } from "./markerEditDeletion.utils";
 import { $pasteOnChapterLine, $splitOnChapterLine } from "./chapterLine.utils";
 import {
@@ -126,6 +127,8 @@ import {
   $isPieceContinuation,
   $pieceHead,
   $caretPlaceThroughMarks,
+  $isMarkerNode,
+  $removeRangeHeldByMarks,
   $restCaretThroughMarks,
   $runDiverges,
 } from "shared";
@@ -704,7 +707,14 @@ function registerPasteNormalization(
         )
           return false;
         event?.preventDefault();
-        if ($isRangeSelection(selection) && !selection.isCollapsed()) selection.removeText();
+        if ($isRangeSelection(selection) && !selection.isCollapsed()) {
+          // Removed as text typed over it removes it (`$prepareReplaceSelection`), so the first
+          // line goes where the typed text goes, with or without an annotation there.
+          if (selection.getNodes().some((node) => $isMarkerNode(node)))
+            $removeGlyphRangeTypedOver(selection);
+          else $removeRangeHeldByMarks(selection, true);
+          if (!selection.isCollapsed()) selection.removeText();
+        }
         lines.forEach((line, index) => {
           // The split goes through the command so it takes that handler's char-stack path and arms
           // `splitExpected` for the paragraph transform, exactly as Enter does.

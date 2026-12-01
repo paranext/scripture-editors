@@ -225,6 +225,29 @@ describe("a copy pasted where an annotation mark starts", () => {
   );
 });
 
+describe("a copy of two lines pasted over the first bytes of a closer right after a mark", () => {
+  // In the Unformatted view a paste of several lines inside a span replays its lines; the range it
+  // replaces ends inside the span's closer, which follows a mark, and the first line goes into the
+  // closer, as with no mark there.
+  it("puts the first line in the closer, as in the closer no annotation cuts", async () => {
+    const keystroke = named(
+      COPY_PASTE_KEYSTROKES,
+      "copy the text at the caret and the text after it, then paste them over the byte either side of the caret",
+    );
+    const args = [
+      "unformatted",
+      "char span touching a following verse",
+      "\\w*",
+      1,
+      keystroke,
+    ] as const;
+    const plain = await gestureCase(...args);
+    expect(plain.applied, "the gesture applies in the document as loaded").not.toBe(false);
+    for (const spelling of [0, 1])
+      expect(await gestureCase(...args, spelling), `spelling ${spelling}`).toEqual(plain);
+  }, 120_000);
+});
+
 describe("a copy pasted over a range from a mark's text into an attribute run", () => {
   it("replaces the range in place, and the content after the span stays after it", async () => {
     // The range is not at the caret, so it selects the same bytes from every spelling of it.
