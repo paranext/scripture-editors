@@ -1046,11 +1046,40 @@ export function $insertPastedText(
   if (!selection.isCollapsed()) selection.removeText();
   const editor = $getEditor();
   lines.forEach((line, index) => {
-    if (index > 0) editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
+    if (index > 0) {
+      editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
+      $moveCaretInFrontOfLeadingGlyph();
+    }
     if (line === "") return;
     const lineSelection = $getSelection();
     if ($isRangeSelection(lineSelection)) lineSelection.insertText(line);
   });
+}
+
+/**
+ * Puts a caret at the start of the first glyph of its paragraph (a character span's opening
+ * marker, a verse), where a split leaves the caret in the new paragraph, at the paragraph's start
+ * instead, so the paste's next line goes in as the paragraph's text. Typed into the glyph in the
+ * same update that gives the new paragraph its marker, the line is lost; Enter and then a typed
+ * key, two updates, gives the paragraph its marker first, and the engine then reads the bytes
+ * typed in front of the glyph as text. Mutating (the selection only): call inside an update.
+ */
+function $moveCaretInFrontOfLeadingGlyph(): void {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+  const { anchor } = selection;
+  if (anchor.type !== "text" || anchor.offset !== 0) return;
+  let node: LexicalNode = anchor.getNode();
+  if ($isPlainTextNode(node)) return;
+  for (
+    let parent = node.getParent();
+    parent?.isInline() && !node.getPreviousSibling();
+    parent = node.getParent()
+  )
+    node = parent;
+  const parent = node.getParent();
+  if (!parent || node.getPreviousSibling()) return;
+  parent.select(0, 0);
 }
 
 /**
