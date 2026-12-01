@@ -41,6 +41,9 @@
  * - Standard view sits out ranges with an end inside a char span ({@link viewsFor}).
  *
  * Every row mounts its own editor. The whole suite runs in about three minutes.
+ *
+ * A last suite holds Standard view's Paste as Plain Text to the same ranges: the copied USFM,
+ * converted to prose, must be what a hidden-marker view's copy of the range writes.
  */
 import {
   EditorViewName,
@@ -51,6 +54,7 @@ import {
   mountInView,
 } from "./editorViews.test-helpers";
 import { usfmToClipboardHtml } from "./markerEdit/whitespaceDisplay.plugin.utils";
+import { usfmToPlainProse } from "./plainTextPaste.utils";
 import { MarkerContent, MarkerObject, Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
 import {
@@ -70,7 +74,7 @@ import {
 } from "lexical";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { NBSP } from "shared";
+import { createMarkerLookup, defaultStyleInfo, NBSP, NBSP_STAND_IN } from "shared";
 import {
   HIDDEN_VIEW_CLIPBOARD_NAMESPACE,
   NODE_COPY_HTML_ATTRIBUTE,
@@ -79,7 +83,7 @@ import {
   UnstorableTextRemovedHandler,
   ViewOptions,
 } from "shared-react";
-import { describe, expect, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // Located relative to the working directory, as the other testUSFM corpus suites do: the platform
 // project root under nx, the repo root otherwise.
@@ -329,6 +333,7 @@ type RangeKind =
   | "ends inside a char style"
   | "contains a footnote"
   | "across a paragraph boundary"
+  | "starts at a paragraph's end"
   | "spans a whole paragraph"
   | "across a verse number"
   | "inside note content"
@@ -551,8 +556,9 @@ function paragraphEndDestination(usj: Usj): TextPoint {
  * into `text` falls in it. Only plain `text` nodes: Standard view's marker and verse nodes are
  * text nodes of other types. */
 function $locate(text: string, offset: number): { node: TextNode; offset: number } {
-  // Standard view displays a data NBSP as `~`, one character for one.
-  for (const shown of [text, text.replaceAll(NBSP, "~")]) {
+  // Standard view displays a data NBSP as `~`, or as `NBSP_STAND_IN` with invisible characters
+  // allowed, one character for one.
+  for (const shown of [text, text.replaceAll(NBSP, "~"), text.replaceAll(NBSP, NBSP_STAND_IN)]) {
     const hits: TextNode[] = [];
     const walk = (node: LexicalNode) => {
       if ($isTextNode(node) && node.getType() === "text" && node.getTextContent().includes(shown))
@@ -706,8 +712,10 @@ function viewsFor(kind: RangeKind | undefined): { name: string; view: ViewOption
  * the `application/x-lexical-editor` flavor unread, so its native rows paste as its Ctrl+V rows
  * do, while a hidden-marker view reads its node copy from that flavor. "another app's
  * html" is the html with that attribute gone, as a copy that went through another program arrives,
- * and the plain text. "plain text" is Ctrl+Shift+V (`pasteSelectionAsPlainText`). A cut is pasted
- * back where it was cut from, each way.
+ * and the plain text. "plain text" is a paste of the plain text alone, as Ctrl+Shift+V
+ * (`pasteSelectionAsPlainText`) dispatches it in a hidden-marker view; in Standard view Paste as
+ * Plain Text converts the text to prose before it dispatches the paste (the Paste as Plain Text
+ * suite below). A cut is pasted back where it was cut from, each way.
  */
 type Operation =
   | "copy, Ctrl+V"
@@ -1741,3 +1749,172 @@ describe.each(enabledViews(["formatted", "paragraph-structure"]))(
     });
   },
 );
+
+// ------------------------------------------------------------------------------------------------
+// Paste as Plain Text in Standard view
+// ------------------------------------------------------------------------------------------------
+
+/** The marker lookup the mounted Standard view classifies markers with: no project stylesheet is
+ * passed, so the editor falls back to the bundled one. */
+const getBundledMarker = createMarkerLookup(defaultStyleInfo);
+
+/** The views the prose rows copy in: Standard, and the hidden-marker views it is held to. Formatted
+ * view is the reference rather than a view under test, so it runs whether or not this run includes
+ * the library-only views. */
+const PROSE_VIEWS = ["standard", "formatted", "paragraph-structure"] as const;
+type ProseViewName = (typeof PROSE_VIEWS)[number];
+
+/** The hidden-marker views a range's prose is compared with: every one, across paragraphs too,
+ * since their copies leave out the gutter marker glyphs a paragraph shows. */
+const PROSE_REFERENCES = ["formatted", "paragraph-structure"] as const;
+
+/**
+ * The ranges the prose rows copy: the sampled ones, and the range across a paragraph boundary
+ * moved to start exactly at the first paragraph's end, where a copy opens with a line break. Only
+ * these rows sample it: the copy and paste rows above have no model for a paste that opens with a
+ * paragraph break.
+ */
+function proseRanges(usj: Usj): SampledRange[] {
+  const ranges = sampleRanges(usj);
+  const across = ranges.find((range) => range.kind === "across a paragraph boundary");
+  const text = across && itemAt(usj.content, across.start.path);
+  if (!across || typeof text !== "string") return ranges;
+  return [
+    ...ranges,
+    {
+      kind: "starts at a paragraph's end",
+      start: { ...across.start, offset: text.length },
+      end: across.end,
+    },
+  ];
+}
+
+/** How many optional breaks `fragment` holds, at any depth. */
+function countOptbreaks(fragment: Item[]): number {
+  return fragment.reduce<number>(
+    (count, item) =>
+      typeof item === "string"
+        ? count
+        : count + (item.type === "optbreak" ? 1 : 0) + countOptbreaks(item.content ?? []),
+    0,
+  );
+}
+
+/** Selects each range in turn in one mount of `usj` in `view`, and returns what each copy wrote as
+ * text/plain. A copy leaves the document as it was, so one mount serves every range. */
+async function copyEachRange(
+  usj: Usj,
+  view: ViewOptions,
+  ranges: SampledRange[],
+): Promise<Map<SampledRange, string>> {
+  const mounted = await mountInView(usj, view);
+  try {
+    const texts = new Map<SampledRange, string>();
+    for (const range of ranges) {
+      await select(mounted.lexical, usj, range.start, range.end);
+      const clipboard = await dispatchClipboard(mounted.lexical, COPY_COMMAND);
+      texts.set(range, clipboard.get("text/plain") ?? "");
+    }
+    return texts;
+  } finally {
+    mounted.unmount();
+  }
+}
+
+/**
+ * Paste as Plain Text in Standard view pastes the copied USFM as prose ({@link usfmToPlainProse}):
+ * what a hidden-marker view's copy of the same selection writes. For every sampled range, the
+ * Standard copy, converted, must be the Formatted copy and the Paragraph Structure copy, but for
+ * the optional breaks the prose keeps as `//`, and hold no `\` the selection does not hold itself
+ * (in a stray marker, which a hidden-marker view shows as its bytes). Each fixture runs with
+ * `allowInvisibleCharacters` off and on, which changes how a stored no-break space is copied (`~`,
+ * or itself) and read back.
+ *
+ * One mount per fixture and view serves every range, so these rows take seconds, not a minute.
+ */
+describe("Paste as Plain Text in Standard view writes what a hidden-marker copy writes", () => {
+  for (const allowInvisibleCharacters of [false, true])
+    for (const fixture of FIXTURES)
+      describe(`${fixture} | allowInvisibleCharacters ${allowInvisibleCharacters}`, () => {
+        const usj = readFixture(fixture);
+        const ranges = proseRanges(usj);
+        const copies = new Map<ProseViewName, Map<SampledRange, string>>();
+        beforeAll(async () => {
+          for (const name of PROSE_VIEWS)
+            copies.set(
+              name,
+              await copyEachRange(usj, { ...editorView(name), allowInvisibleCharacters }, ranges),
+            );
+        }, 60_000);
+
+        for (const range of ranges)
+          for (const reference of PROSE_REFERENCES)
+            it(`${range.kind} | standard as prose vs ${reference}`, () => {
+              const standardText = copies.get("standard")?.get(range);
+              const referenceText = copies.get(reference)?.get(range);
+              expect(standardText, "Standard view's copy wrote text/plain").toBeTruthy();
+              expect(referenceText, `${reference} view's copy wrote text/plain`).toBeTruthy();
+              const prose = usfmToPlainProse(standardText ?? "", {
+                getMarker: getBundledMarker,
+                allowInvisibleCharacters,
+              });
+              const slice = sliceUsj(usj.content, range.start, range.end);
+              // The one deliberate departure these ranges reach: the prose keeps each optional
+              // break as the `//` it is spelled with, where a hidden-marker copy leaves it out.
+              const optbreaks = countOptbreaks(slice);
+              expect(prose.split("//").length - 1, "the prose keeps each optional break").toBe(
+                optbreaks + ((referenceText ?? "").split("//").length - 1),
+              );
+              expect(optbreaks ? prose.replaceAll("//", "") : prose).toBe(referenceText);
+              if (!contentText(slice).includes("\\")) expect(prose).not.toContain("\\");
+            });
+      });
+});
+
+/**
+ * A paragraph whose stored no-break spaces sit everywhere a paste could lose one: after a space,
+ * at a span's start after its marker's separator, and two together.
+ */
+const NBSP_USJ: Usj = {
+  type: "USJ",
+  version: "3.1",
+  content: [
+    {
+      type: "para",
+      marker: "p",
+      content: [
+        "alpha  beta ",
+        { type: "char", marker: "nd", content: [" Lord"] },
+        " gamma  delta",
+      ],
+    },
+  ],
+};
+
+describe("Paste as Plain Text in Standard view keeps every stored no-break space", () => {
+  for (const allowInvisibleCharacters of [false, true])
+    it(`allowInvisibleCharacters ${allowInvisibleCharacters}: standard as prose vs formatted`, async () => {
+      const range: SampledRange = {
+        kind: "spans a whole paragraph",
+        start: { path: [0, 0], offset: 0 },
+        end: { path: [0, 2], offset: " gamma  delta".length },
+      };
+      const copy = async (name: ProseViewName) =>
+        (
+          await copyEachRange(NBSP_USJ, { ...editorView(name), allowInvisibleCharacters }, [range])
+        ).get(range);
+      const standardText = await copy("standard");
+      const formattedText = await copy("formatted");
+      expect(formattedText).toBe(
+        allowInvisibleCharacters
+          ? "alpha  beta  Lord gamma  delta"
+          : "alpha ~beta ~Lord gamma~~delta",
+      );
+      expect(
+        usfmToPlainProse(standardText ?? "", {
+          getMarker: getBundledMarker,
+          allowInvisibleCharacters,
+        }),
+      ).toBe(formattedText);
+    });
+});
