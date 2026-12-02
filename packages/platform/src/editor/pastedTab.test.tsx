@@ -4,6 +4,8 @@
  * one, which nothing saves: left alone, `word1⇥word2` would save as `word1word2`. Standard view's
  * text carrier, which a paste the browser runs itself uses, keeps a pasted tab as a character.
  */
+// Reaching inside only for tests.
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import { MountedEditor, editorView, enabledViews, mountInView } from "./editorViews.test-helpers";
 import { MarkerContent, MarkerObject, Usj } from "@eten-tech-foundation/scripture-utilities";

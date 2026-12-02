@@ -10,6 +10,8 @@
  * Each gesture also runs once in the same view made editable, where it must change the document:
  * otherwise a read-only row passing would say nothing about the gesture.
  */
+// Reaching inside only for tests.
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import {
   editorView,

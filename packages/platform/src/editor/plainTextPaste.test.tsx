@@ -3,6 +3,8 @@
  * on the clipboard; Paste rebuilds it as a footnote, while Paste as Plain Text puts its words in the
  * line. Every way to ask for one (the editor ref, Ctrl+Shift+V, the context menu) pastes the same.
  */
+// Reaching inside only for tests.
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import { editorView, MountedEditor, mountInView } from "./editorViews.test-helpers";
 import { MarkerContent, Usj } from "@eten-tech-foundation/scripture-utilities";

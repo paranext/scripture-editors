@@ -5,6 +5,8 @@
  * U+001A (or any other C0 control character but tab, line feed and carriage return) that comes in
  * from outside comes in as a space, so it can never be saved as a no-break space.
  */
+// Reaching inside only for tests.
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import {
   EditorViewName,
