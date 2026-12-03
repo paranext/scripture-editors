@@ -11,6 +11,7 @@ import {
   $isRangeSelection,
   COMMAND_PRIORITY_CRITICAL,
   CONTROLLED_TEXT_INSERTION_COMMAND,
+  DELETE_CHARACTER_COMMAND,
   getDOMSelection,
   HISTORY_MERGE_TAG,
   INSERT_LINE_BREAK_COMMAND,
@@ -41,6 +42,7 @@ import {
   $removeTypedMarkId,
   $resolveRangeEndsThroughMarks,
   $restoreRangeStartAtMarkEnd,
+  $restCaretPastMarkInText,
   $restoreCaretAtMarkEnd,
   $wrapSelectionInTypedMarkNode,
   ANNOTATION_CHANGE_TAG,
@@ -223,6 +225,19 @@ function useAnnotations(editor: LexicalEditor, markNodeMap: Map<string, Set<Node
           () => $restoreCaretBeforeCommand(editor),
           COMMAND_PRIORITY_CRITICAL,
         ),
+      ),
+      // A character delete at a block boundary just past a mark (an element point, which no click
+      // makes but code and an arrow can) runs from the end of the mark's text, as with no mark: a
+      // Delete there merges the next paragraph, and the space that joins them would otherwise go
+      // in front of the caret.
+      editor.registerCommand(
+        DELETE_CHARACTER_COMMAND,
+        () => {
+          const selection = $getSelection();
+          if ($isRangeSelection(selection)) $restCaretPastMarkInText(selection);
+          return false;
+        },
+        COMMAND_PRIORITY_CRITICAL,
       ),
       // A range read back from the screen with an end beside a mark is resolved as with no mark
       // there (`$resolveRangeEndsThroughMarks`), so what a cut, copy or edit of it takes is what it

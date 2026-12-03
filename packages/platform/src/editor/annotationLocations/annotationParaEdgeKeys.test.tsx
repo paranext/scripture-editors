@@ -220,28 +220,17 @@ async function press(key: Key, index: number, range?: AnnotationRange): Promise<
 }
 
 /**
- * The presses known to end apart, matched by case.
- *
- * - Shift+← from the start of a text that opens with a mark, right after a verse number or a
- *   glyph: Lexical extends a selection over a decorator itself only when the decorator is the focus
- *   text's own sibling. From a text inside a mark it leaves the extension to the browser, which
- *   jsdom never makes, so the selection stays where it was.
- * - Delete from the element point just past a mark that ends a paragraph: the merge leaves the
- *   caret past the space that joins the paragraphs, not before it. Lexical's own `deleteCharacter`
- *   measures this delete with `Selection.modify`, which jsdom lacks and this test polyfills by
- *   character; not traced further.
+ * The presses known to end apart, matched by case: Shift+← from the start of a text that opens with
+ * a mark, right after a verse number or a glyph. Lexical extends a selection over a decorator itself
+ * only when the decorator is the focus text's own sibling; from a text inside a mark it leaves the
+ * extension to the browser, which jsdom never makes, so the selection stays where it was.
  */
-const KNOWN_DIFFERENCES = [
-  /: Shift\+← @ \$\.content\[[34]\]\.content\[[01]\]\|offset=0 /,
-  /: Delete @ /,
-];
+const KNOWN_DIFFERENCES = [/: Shift\+← @ \$\.content\[[34]\]\.content\[[01]\]\|offset=0 /];
 
 /** Every case {@link KNOWN_DIFFERENCES} matches, so a fix, or a new case, shows here. */
 const LISTED = [
-  "byte 8 t: Delete @ $.content[2].content[1]|offset=5 (point 11)",
   "byte 11 s: Shift+← @ $.content[3].content[1]|offset=0 (point 13)",
   "byte 18 t: Shift+← @ $.content[4].content[0]|offset=0 (point 23)",
-  "end of first into the glyph: Delete @ $.content[2].content[1]|offset=5 (point 11)",
   "the glyph into the text: Shift+← @ $.content[3].content[1]|offset=0 (point 13)",
   "the verse number into the text: Shift+← @ $.content[3].content[1]|offset=0 (point 13)",
   "the next glyph into its text: Shift+← @ $.content[4].content[0]|offset=0 (point 23)",

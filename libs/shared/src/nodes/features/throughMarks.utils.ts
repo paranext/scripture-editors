@@ -436,6 +436,28 @@ export function $removeRangeHeldByMarks(
 }
 
 /**
+ * Put a collapsed caret at a boundary of its block just past an annotation mark at the end of the
+ * text the mark ends with, where the caret is with no mark there: the end of that text, not a
+ * boundary of the block. An edit Lexical makes at an element point moves the point past what it
+ * inserts there (the space a merged paragraph is joined with), where the same edit at the end of a
+ * text leaves the caret in front of it. Returns whether it moved. Mutating (the selection only).
+ */
+export function $restCaretPastMarkInText(selection: RangeSelection): boolean {
+  const { anchor } = selection;
+  if (!selection.isCollapsed() || anchor.type !== "element") return false;
+  const parent = anchor.getNode();
+  if (!$isElementNode(parent) || !$isTypedMarkNode(parent.getChildAtIndex(anchor.offset - 1)))
+    return false;
+  const before = $nodeBeforeBoundaryThroughMarks(parent, anchor.offset);
+  if (!$isTextNode(before)) return false;
+  const end = $lastPiece(before);
+  const offset = end.getTextContentSize();
+  anchor.set(end.getKey(), offset, "text");
+  selection.focus.set(end.getKey(), offset, "text");
+  return true;
+}
+
+/**
  * Put a collapsed caret Lexical read onto the start of the text node right after an annotation
  * mark back at the end of the mark's content, where it is in the document
  * ({@link $caretPlaceThroughMarks}). Returns whether it moved.
