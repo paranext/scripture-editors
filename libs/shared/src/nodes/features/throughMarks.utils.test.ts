@@ -13,6 +13,7 @@ import {
   $previousSiblingThroughMarks,
   $removeRangeHeldByMarks,
   $resolveRangeEndsThroughMarks,
+  $restCaretPastMarkInText,
   $restoreCaretAtMarkEnd,
   $textRunThroughMarks,
 } from "./throughMarks.utils.js";
@@ -349,6 +350,56 @@ describe("restoring a caret Lexical read past a mark's end", () => {
       },
       { discrete: true },
     );
+  });
+});
+
+describe("resting a caret past a mark in the mark's text", () => {
+  /**
+   * Where `$restCaretPastMarkInText` puts a caret at child boundary `offset` of a paragraph holding
+   * `firs`, a mark over `$last()`, and `after` (or nothing): the caret's node and offset, and whether
+   * it moved. With `isRange`, a range from the paragraph's start to that boundary instead.
+   */
+  function restedFrom(
+    offset: number,
+    $last: () => LexicalNode = () => $createTextNode("t"),
+    isRange = false,
+  ): string {
+    const { editor } = createBasicTestEnvironment(nodes);
+    let out = "";
+    editor.update(
+      () => {
+        const para = $createParaNode().append(
+          $createTextNode("firs"),
+          $createTypedMarkNode({ t: ["1"] }).append($last()),
+        );
+        $getRoot().append(para);
+        para.select(isRange ? 0 : offset, offset);
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) throw new Error("no range selection");
+        const moved = $restCaretPastMarkInText(selection);
+        const { anchor } = selection;
+        out = `${moved} ${name(anchor.getNode())}@${anchor.offset}`;
+      },
+      { discrete: true },
+    );
+    return out;
+  }
+
+  it("puts a caret at the boundary just past a mark at the end of the mark's text", () => {
+    expect(restedFrom(2)).toBe("true t@1");
+  });
+
+  it("leaves a caret alone that no mark is just before", () => {
+    expect(restedFrom(1)).toBe("false para@1");
+    expect(restedFrom(0)).toBe("false para@0");
+  });
+
+  it("leaves a range alone", () => {
+    expect(restedFrom(2, undefined, true)).toBe("false para@0");
+  });
+
+  it("leaves a caret alone past a mark whose content ends in no text", () => {
+    expect(restedFrom(2, () => $createNoteNode("f", "+"))).toBe("false para@2");
   });
 });
 

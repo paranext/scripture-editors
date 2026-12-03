@@ -436,11 +436,12 @@ export function $removeRangeHeldByMarks(
 }
 
 /**
- * Put a collapsed caret at a boundary of its block just past an annotation mark at the end of the
- * text the mark ends with, where the caret is with no mark there: the end of that text, not a
- * boundary of the block. An edit Lexical makes at an element point moves the point past what it
- * inserts there (the space a merged paragraph is joined with), where the same edit at the end of a
- * text leaves the caret in front of it. Returns whether it moved. Mutating (the selection only).
+ * Put a collapsed element-point caret just past an annotation mark at the end of the text the mark
+ * ends with, where the caret is with no mark there: the end of that text, not a boundary of the
+ * mark's parent. An edit Lexical makes at an element point moves the point past what it inserts
+ * there (the space a merged paragraph is joined with), where the same edit at the end of a text
+ * leaves the caret in front of it. A mark whose content ends in no text (a note) is left alone.
+ * Returns whether it moved. Mutating (the selection only).
  */
 export function $restCaretPastMarkInText(selection: RangeSelection): boolean {
   const { anchor } = selection;
