@@ -11,11 +11,12 @@ import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
 import {
   $getRoot,
+  $isElementNode,
+  $isTextNode,
   CONTROLLED_TEXT_INSERTION_COMMAND,
   LexicalEditor,
   PASTE_COMMAND,
   SELECTION_CHANGE_COMMAND,
-  TextNode,
 } from "lexical";
 import { $isVerseNode } from "shared";
 import { describe, expect, it } from "vitest";
@@ -47,9 +48,9 @@ async function caretAtVerseEnd(editor: LexicalEditor, number: string): Promise<v
     editor.update(() => {
       const verse = $getRoot()
         .getChildren()
-        .flatMap((block) => ("getChildren" in block ? block.getChildren() : []))
-        .find((node) => $isVerseNode(node) && node.getNumber() === number) as TextNode | undefined;
-      if (!verse) throw new Error(`no verse ${number}`);
+        .flatMap((block) => ($isElementNode(block) ? block.getChildren() : []))
+        .find((node) => $isVerseNode(node) && node.getNumber() === number);
+      if (!$isTextNode(verse)) throw new Error(`no verse ${number}`);
       const end = verse.getTextContentSize();
       verse.select(end, end);
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -104,11 +105,11 @@ describe("a second line at a new paragraph's leading glyph (Standard view)", () 
     const { lexical, ref, unmount } = await mountInView(doc, editorView("standard"));
     await act(async () => {
       lexical.update(() => {
-        const text = $getRoot()
-          .getChildren()[2]
-          .getChildren()
-          .find((node) => node.getTextContent() === " b ") as TextNode | undefined;
-        if (!text) throw new Error("no text");
+        const para = $getRoot().getChildren()[2];
+        const text = $isElementNode(para)
+          ? para.getChildren().find((node) => node.getTextContent() === " b ")
+          : undefined;
+        if (!$isTextNode(text)) throw new Error("no text");
         text.select(3, 3);
         lexical.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
       });
