@@ -33,6 +33,14 @@ import {
   $isSomeChapterNode,
   $isSomeParaNode,
   $isSynthesizedMarkerNode,
+  $isTypedMarkNode,
+  $lastPiece,
+  $logicalNextSibling,
+  $logicalOffset,
+  $logicalPreviousSibling,
+  $logicalText,
+  $nodeBeforeBoundaryThroughMarks,
+  $pieceHead,
   $placeCaretAtBoundary,
   ParaLikeNode,
   ParaNode,
@@ -357,17 +365,23 @@ export function $adjacentVerseMarker(
     const idx = direction === "backward" ? anchor.offset - 1 : anchor.offset;
     if (idx < 0) return undefined;
     const candidate = children[idx];
-    return $isSomeVerseNode(candidate) ? candidate : undefined;
+    if (!$isSomeVerseNode(candidate)) return undefined;
+    // A verse an annotation cut into pieces is named by its first piece. A point between two of
+    // its pieces is inside it, not beside it.
+    const edge = direction === "backward" ? $lastPiece(candidate) : $pieceHead(candidate);
+    return edge.is(candidate) ? $pieceHead(candidate) : undefined;
   }
+  // A caret in a carrier cut into pieces is at its edge only at the edge of the whole carrier.
+  const offset = $logicalOffset(node, anchor.offset);
   const isInHost = $isCaretHost(node);
   if (direction === "backward") {
-    if (anchor.offset !== 0 && !isInHost) return undefined;
-    const prev = node.getPreviousSibling();
+    if (offset !== 0 && !isInHost) return undefined;
+    const prev = $logicalPreviousSibling(node);
     return $isSomeVerseNode(prev) ? prev : undefined;
   }
-  if (anchor.offset !== node.getTextContentSize() && !isInHost) return undefined;
-  const next = node.getNextSibling();
-  return $isSomeVerseNode(next) ? next : undefined;
+  if (offset !== $logicalText(node).length && !isInHost) return undefined;
+  const next = $logicalNextSibling(node);
+  return $isSomeVerseNode(next) ? $pieceHead(next) : undefined;
 }
 
 /** True when the paragraph holding the caret has a preceding block sibling. */
@@ -518,6 +532,25 @@ export function $isUnmergeableParaStart(selection: BaseSelection): boolean {
   if (!$isRangeSelection(selection)) return false;
   const para = $getParaAncestor(selection.anchor.getNode());
   return !$isSomeParaNode(para) || !$canDeletePara(para);
+}
+
+/**
+ * True when a collapsed caret sits at the end of a block whose next block is neither a paragraph
+ * nor a chapter: a sidebar, say. A Delete there has no paragraph to merge up ({@link
+ * $structuralDeleteTarget}), and left to the native delete it would pull that block's first
+ * paragraph out of it, so it must be refused. A chapter is {@link $isCaretBesideChapterGlyph}'s to
+ * judge. A caret in front of a line's gutter glyph is judged from just past it, where a forward
+ * delete would run from.
+ *
+ * Read-only: safe in any read or update.
+ */
+export function $isUnmergeableParaEnd(selection: BaseSelection): boolean {
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+  const from = selection.clone();
+  $moveCaretPastGutterGlyph(from);
+  if (!$caretAtParaEnd(from)) return false;
+  const next = $getParaAncestor(from.anchor.getNode())?.getNextSibling();
+  return !!next && !$isSomeParaNode(next) && !$isSomeChapterNode(next);
 }
 
 /**
@@ -801,14 +834,13 @@ export function $mergeParaIntoPrevious(para: SomeParaNode): void {
   // the caret lands in, so the leaves that go with the paragraph are marked too, and Undo takes the
   // removal back on its own.
   for (const child of para.getChildren()) if (!$isElementNode(child)) child.markDirty();
-  const moved = para
-    .getChildren()
-    .filter(
-      (child) =>
-        !$isMarkerTrailingSeparator(child) &&
-        !(dropsLeadingPrefix && child.is(leadingPrefix)) &&
-        !$isCaretHost(child),
-    );
+  const moved = para.getChildren().filter(
+    (child) =>
+      !$isMarkerTrailingSeparator(child) &&
+      // Every piece of a prefix glyph an annotation cut into pieces.
+      !(dropsLeadingPrefix && $pieceHead(child).is(leadingPrefix)) &&
+      !$isCaretHost(child),
+  );
   prev.append(...moved);
   para.remove();
   // The caret lands where the two paragraphs joined, not at the end.
@@ -820,7 +852,9 @@ export function $mergeParaIntoPrevious(para: SomeParaNode): void {
  * the boundary after it otherwise — never inside it, so never inside a collapsed note's hidden
  * body. With no `child`, or only the paragraph's marker (a gutter glyph, or Standard view's editable
  * marker and its separator), the paragraph has no content before that point, and the caret goes to
- * its content start: never into the marker, where the next keystroke would rename it.
+ * its content start: never into the marker, where the next keystroke would rename it. An annotation
+ * mark is read through: after a mark that ends in text, the caret goes to the end of that text, as
+ * it would with no mark.
  *
  * Mutating: call inside `editor.update()`.
  *
@@ -828,9 +862,14 @@ export function $mergeParaIntoPrevious(para: SomeParaNode): void {
  * @param child - The child of `para` the caret follows.
  */
 export function $placeCaretAfterParaChild(para: ParaLikeNode, child: LexicalNode | null): void {
-  if (!child || $isSynthesizedMarkerNode(child) || $isMarkerTrailingSeparator(child))
+  if (!child || $isSynthesizedMarkerNode(child) || $isMarkerTrailingSeparator(child)) {
     $placeCaretAtParaContentStart(para);
-  else if ($isTextNode(child)) $placeCaretAtEnd(child);
+    return;
+  }
+  const last = $isTypedMarkNode(child)
+    ? $nodeBeforeBoundaryThroughMarks(para, child.getIndexWithinParent() + 1)
+    : child;
+  if ($isTextNode(last)) $placeCaretAtEnd($lastPiece(last));
   else $placeCaretAtBoundary(para, child.getIndexWithinParent() + 1);
 }
 
