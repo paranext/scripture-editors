@@ -115,7 +115,8 @@ export interface UsfmFragmentOptions {
 
 const VERSE_MARKER = "v";
 const CHAPTER_MARKER = "c";
-const FIGURE_MARKER = "fig";
+/** A figure's marker, which the tokenizer reads a `\fig …\fig*` with attributes as a figure by. */
+export const FIGURE_MARKER = "fig";
 const TABLE_ROW_MARKER = "tr";
 const SIDEBAR_MARKER = "esb";
 const SIDEBAR_END_MARKER = "esbe";
@@ -653,7 +654,14 @@ export function isAttributeMarker(marker: string): boolean {
   return attributeMarker(marker) !== undefined;
 }
 
-const ATTRIBUTE_PAIR_REGEX = /([-\w]+)\s*=\s*"(.*?)"/g;
+/**
+ * One `name="value"` pair, or — with the `="value"` part absent — a bare run of name characters,
+ * which the caller discards. Making the pair suffix optional means each run of name characters is
+ * consumed by a single match: a required suffix that fails would retry the name at every position
+ * inside the run, which is quadratic on a long run such as pasted `-----`. A start inside a run can
+ * never succeed where the run's own start failed, so the pairs found are unchanged.
+ */
+const ATTRIBUTE_PAIR_REGEX = /([-\w]+)(?:\s*=\s*"(.*?)")?/g;
 
 /**
  * Whitespace run containing a line break, inside attribute text. ParatextData regularizes
@@ -665,8 +673,20 @@ const ATTRIBUTE_PAIR_REGEX = /([-\w]+)\s*=\s*"(.*?)"/g;
  * so the same normalization must run before matching — without it the value capture (`.`
  * never matches a line terminator) fails on a wrapped value and the whole string would
  * leak into the default attribute.
+ *
+ * Matched as whole whitespace runs, each then kept or collapsed by whether it holds a line break:
+ * a pattern that requires the break in the middle of the run backtracks at every start position
+ * of a long run without one, taking quadratic time on text a paste can supply.
  */
-const ATTRIBUTE_LINE_BREAK_RUN_REGEX = /[\s\u200B]*[\n\r][\s\u200B]*/g;
+const ATTRIBUTE_WHITESPACE_RUN_REGEX = /[\s\u200B]+/g;
+const LINE_BREAK_REGEX = /[\n\r]/;
+
+/** Replaces each whitespace run in `text` that holds a line break with one space. */
+function collapseLineBreakRuns(text: string): string {
+  return text.replace(ATTRIBUTE_WHITESPACE_RUN_REGEX, (run) =>
+    LINE_BREAK_REGEX.test(run) ? " " : run,
+  );
+}
 
 /**
  * USFM 3 default attribute per marker (subset; unmapped bare values stay literal).
@@ -690,6 +710,15 @@ const DEFAULT_MARKER_ATTRIBUTES: { [marker: string]: string } = {
  */
 export function defaultMarkerAttribute(marker: string): string | undefined {
   return DEFAULT_MARKER_ATTRIBUTES[marker];
+}
+
+/**
+ * Whether the tokenizer reads `attributeText`, the bytes after a `|` in a `marker` character span,
+ * as that span's attributes rather than as literal text: a complete `name="value"` list, or a bare
+ * value for a marker with a default attribute.
+ */
+export function isCharAttributeList(attributeText: string, marker: string): boolean {
+  return parseAttributeText(attributeText, marker) !== undefined;
 }
 
 /**
@@ -729,13 +758,15 @@ function parseAttributeText(
   nbspSpelling?: string,
 ): { [attributeName: string]: string } | undefined {
   const toValue = (value: string) => toUsjAttributeValue(value, nbspSpelling);
-  const regularizedText = attributeText.replace(ATTRIBUTE_LINE_BREAK_RUN_REGEX, " ");
+  const regularizedText = collapseLineBreakRuns(attributeText);
   // Null-prototype accumulator: on a plain `{}`, `attributes["__proto__"] = value` hits
   // Object.prototype's accessor and is a silent no-op, so an attribute literally named
   // `__proto__` would parse successfully and lose its pair. An own property on a null-prototype
   // object survives spread and JSON like any other key.
   const attributes: { [attributeName: string]: string } = Object.create(null);
-  const pairs = [...regularizedText.matchAll(ATTRIBUTE_PAIR_REGEX)];
+  const pairs = [...regularizedText.matchAll(ATTRIBUTE_PAIR_REGEX)].filter(
+    (pair) => pair[2] !== undefined,
+  );
   if (pairs.length > 0) {
     // The pairs must account for the WHOLE list, with nothing but whitespace between and after
     // them. The regex is global, so without this it happily skips over anything it cannot match:

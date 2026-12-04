@@ -1,6 +1,6 @@
 import { ClipboardPlugin } from "./ClipboardPlugin";
-import { copySelection } from "./clipboard.utils";
-import { baseTestEnvironment, settle } from "./react-test.utils";
+import { copySelection, PlainTextPasteTransform } from "./clipboard.utils";
+import { baseTestEnvironment, settle, stubAsyncClipboard } from "./react-test.utils";
 import { objectKlassEquals } from "@lexical/utils";
 import { act } from "@testing-library/react";
 import {
@@ -19,11 +19,13 @@ import {
   PASTE_COMMAND,
   TextNode,
 } from "lexical";
+import { useEffect, useState } from "react";
 import {
   $createCharNode,
   $createImmutableTypedTextNode,
   $createNoteNode,
   $createParaNode,
+  LoggerBasic,
   ParaNode,
 } from "shared";
 
@@ -78,16 +80,19 @@ async function clipboardEnvironment(): Promise<{ editor: LexicalEditor; text: Te
   return { editor, text };
 }
 
-/** Presses a clipboard shortcut on the editor's root element, where the plugin listens. */
+/** Presses a clipboard shortcut on the editor's root element, where the plugin listens. `code` is
+ * the physical key, which a non-Latin keyboard layout reports apart from its own letter in `key`. */
 async function pressShortcut(
   editor: LexicalEditor,
   key: string,
   shiftKey = false,
+  code?: string,
 ): Promise<KeyboardEvent> {
   const rootElement = editor.getRootElement();
   if (!rootElement) throw new Error("editor has no root element to press a key on");
   const event = new KeyboardEvent("keydown", {
     key,
+    code,
     ctrlKey: true,
     shiftKey,
     bubbles: true,
@@ -136,6 +141,23 @@ describe("ClipboardPlugin — copy/cut with a selection", () => {
 
     await pressShortcut(editor, "x");
 
+    expect(execCommand).toHaveBeenCalledWith("copy");
+  });
+
+  it("copies on the C key of a non-Latin keyboard layout", async () => {
+    const { editor, text } = await clipboardEnvironment();
+    await act(async () => editor.update(() => text.select(0, text.getTextContentSize())));
+
+    // A Russian layout reports its own letter, `с`, for the key Latin layouts call C.
+    expect((await pressShortcut(editor, "с", false, "KeyC")).defaultPrevented).toBe(true);
+    expect(execCommand).toHaveBeenCalledWith("copy");
+  });
+
+  it("cuts on the X key of a non-Latin keyboard layout", async () => {
+    const { editor, text } = await clipboardEnvironment();
+    await act(async () => editor.update(() => text.select(0, text.getTextContentSize())));
+
+    expect((await pressShortcut(editor, "ч", false, "KeyX")).defaultPrevented).toBe(true);
     expect(execCommand).toHaveBeenCalledWith("copy");
   });
 
@@ -199,6 +221,27 @@ describe("ClipboardPlugin — paste keys are unaffected", () => {
     // now follow must not reach these.
     expect((await pressShortcut(editor, "v")).defaultPrevented).toBe(true);
     expect((await pressShortcut(editor, "v", true)).defaultPrevented).toBe(true);
+  });
+
+  it("claims the chords with the platform's other modifier held too, but not with Alt", async () => {
+    const { editor, text } = await clipboardEnvironment();
+    await act(async () => editor.update(() => text.select(3, 3)));
+    const rootElement = editor.getRootElement();
+    if (!rootElement) throw new Error("editor has no root element to press a key on");
+    const press = async (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      await act(async () => {
+        rootElement.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+
+    // Cmd+Ctrl+V on macOS, Ctrl+Win+V elsewhere: the chord's own modifier decides, as it always has.
+    expect(await press({ key: "v", ctrlKey: true, metaKey: true })).toBe(true);
+    expect(await press({ key: "v", ctrlKey: true, metaKey: true, shiftKey: true })).toBe(true);
+    // Alt held is not a clipboard chord (macOS's Paste and Match Style is the browser's own).
+    expect(await press({ key: "v", ctrlKey: true, altKey: true })).toBe(false);
+    expect(await press({ key: "v", ctrlKey: true, altKey: true, shiftKey: true })).toBe(false);
   });
 });
 
@@ -461,6 +504,148 @@ describe("ClipboardPlugin — a tab becomes a space", () => {
       if (!$isRangeSelection(selection)) throw new Error("expected a range selection");
       expect(selection.getTextContent()).toBe(" ");
     });
+  });
+});
+
+describe("ClipboardPlugin — Paste as Plain Text through a transform", () => {
+  const upperCase: PlainTextPasteTransform = (text) => text.toUpperCase();
+
+  /** Mounts the plugin over a clipboard holding a tab and a backslash. `setTransform` swaps the
+   * transform on the mounted plugin; `pasted` collects the `text/plain` of each paste the editor
+   * is asked to take. */
+  async function transformEnvironment(transform?: PlainTextPasteTransform, logger?: LoggerBasic) {
+    stubAsyncClipboard("a\tb\\c");
+    const handle: { set?: (next: PlainTextPasteTransform | undefined) => void } = {};
+    function Controlled() {
+      const [current, set] = useState<PlainTextPasteTransform | undefined>(() => transform);
+      useEffect(() => {
+        handle.set = (next) => set(() => next);
+      }, []);
+      return <ClipboardPlugin plainTextPasteTransform={current} logger={logger} />;
+    }
+    const { editor } = await baseTestEnvironment(
+      () => {
+        $getRoot().append($createParaNode("p").append($createTextNode("In the beginning")));
+      },
+      <Controlled />,
+    );
+    const pasted: string[] = [];
+    editor.registerCommand(
+      PASTE_COMMAND,
+      (event) => {
+        pasted.push((event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "");
+        return true;
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    );
+    return {
+      editor,
+      pasted,
+      setTransform: (next: PlainTextPasteTransform | undefined) =>
+        act(async () => handle.set?.(next)),
+    };
+  }
+
+  async function settlePaste(): Promise<void> {
+    await act(async () => {
+      for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+
+  it("Ctrl+Shift+V pastes the transformed text", async () => {
+    const { editor, pasted } = await transformEnvironment(upperCase);
+
+    await pressShortcut(editor, "v", true);
+    await settlePaste();
+
+    expect(pasted).toEqual(["A B\\C"]);
+  });
+
+  it("Ctrl+V is not transformed", async () => {
+    const { editor, pasted } = await transformEnvironment(upperCase);
+
+    await pressShortcut(editor, "v");
+    await settlePaste();
+
+    expect(pasted).toEqual(["a b\\c"]);
+  });
+
+  it("a transform given after mount is used", async () => {
+    const { editor, pasted, setTransform } = await transformEnvironment();
+    await setTransform(upperCase);
+
+    await pressShortcut(editor, "v", true);
+    await settlePaste();
+
+    expect(pasted).toEqual(["A B\\C"]);
+  });
+
+  it("without a transform Ctrl+Shift+V pastes the cleaned text unchanged", async () => {
+    const { editor, pasted } = await transformEnvironment();
+
+    await pressShortcut(editor, "v", true);
+    await settlePaste();
+
+    expect(pasted).toEqual(["a b\\c"]);
+  });
+
+  it("Ctrl+Shift+V on a non-Latin keyboard layout pastes the transformed text", async () => {
+    const { editor, pasted } = await transformEnvironment(upperCase);
+
+    // A Russian layout reports its own letter, `м`, for the key Latin layouts call V.
+    const event = await pressShortcut(editor, "м", true, "KeyV");
+    await settlePaste();
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(pasted).toEqual(["A B\\C"]);
+  });
+
+  it("Ctrl+V on a non-Latin keyboard layout pastes the text untransformed", async () => {
+    const { editor, pasted } = await transformEnvironment(upperCase);
+
+    const event = await pressShortcut(editor, "м", false, "KeyV");
+    await settlePaste();
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(pasted).toEqual(["a b\\c"]);
+  });
+
+  it("a transform that throws still pastes the cleaned text, and is logged", async () => {
+    const logger: LoggerBasic = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    const { editor, pasted } = await transformEnvironment(() => {
+      throw new Error("no stylesheet");
+    }, logger);
+
+    await pressShortcut(editor, "v", true);
+    await settlePaste();
+
+    expect(pasted).toEqual(["a b\\c"]);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("a clipboard that cannot be read is logged, and nothing is transformed or pasted", async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    const transform = vi.fn(upperCase);
+    const { editor, pasted } = await transformEnvironment(transform, logger);
+    const denied = () => Promise.reject(new Error("denied"));
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { read: denied, readText: denied } });
+
+    await pressShortcut(editor, "v", true);
+    await settlePaste();
+
+    expect(pasted).toEqual([]);
+    expect(transform).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("a transform that leaves nothing pastes nothing", async () => {
+    const { editor, pasted } = await transformEnvironment(() => "");
+
+    await pressShortcut(editor, "v", true);
+    await settlePaste();
+
+    expect(pasted).toEqual([]);
   });
 });
 

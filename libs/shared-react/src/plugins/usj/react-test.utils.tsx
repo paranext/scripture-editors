@@ -41,6 +41,7 @@ import {
   TextNode,
 } from "lexical";
 import { ReactNode, useEffect } from "react";
+import { vi } from "vitest";
 import {
   $addDisplayAnnotation,
   $createBookNode,
@@ -616,4 +617,46 @@ export function $describeLogicalSelection(): string {
   return selection.isCollapsed()
     ? point(selection.anchor)
     : `${point(selection.anchor)}..${point(selection.focus)}`;
+}
+
+/**
+ * Stands in the async clipboard a paste reads (`navigator.clipboard.read`), holding `text` as its
+ * one flavor, along with the `DataTransfer` and `ClipboardEvent` jsdom lacks. Undo it with
+ * `vi.unstubAllGlobals()`.
+ */
+export function stubAsyncClipboard(text: string): void {
+  class FakeDataTransfer {
+    private readonly store = new Map<string, string>();
+    readonly files = [];
+    get types() {
+      return [...this.store.keys()];
+    }
+    setData(format: string, data: string) {
+      this.store.set(format, data);
+    }
+    getData(format: string) {
+      return this.store.get(format) ?? "";
+    }
+  }
+  class FakeClipboardEvent extends Event {
+    readonly clipboardData: FakeDataTransfer;
+    constructor(type: string, init: { clipboardData: FakeDataTransfer }) {
+      super(type);
+      this.clipboardData = init.clipboardData;
+    }
+  }
+  vi.stubGlobal("DataTransfer", FakeDataTransfer);
+  vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    clipboard: {
+      read: async () => [
+        { types: ["text/plain"], getType: async () => ({ text: async () => text }) },
+      ],
+      readText: async () => text,
+      write: async () => undefined,
+      writeText: async () => undefined,
+    },
+    permissions: { query: async () => ({ state: "granted" }) },
+  });
 }

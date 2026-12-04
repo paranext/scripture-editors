@@ -202,27 +202,62 @@ export const pasteSelection = (editor: LexicalEditor, logger?: LoggerBasic) => {
   );
 };
 
+/** Rewrites the text of a Paste as Plain Text, after tab cleanup and before it reaches the paste
+ * command. */
+export type PlainTextPasteTransform = (text: string) => string;
+
 /**
  * Pastes the clipboard's plain text at the selection, read with `navigator.clipboard.readText()`,
  * each tab in it as a space. See {@link pasteFromClipboardRead} for a failed read, an empty
  * clipboard and an editor that stopped taking a paste.
  *
+ * `transform`, when given, rewrites that text (after the tab cleanup) before it is pasted, so a host
+ * can turn what the text says into what it should paste. Text it rewrites to `""` pastes nothing,
+ * as an empty clipboard does. A transform that throws is logged at `error` and the cleaned text is
+ * pasted as it is.
+ *
  * @param editor - The editor to paste into.
- * @param logger - Where a failed clipboard read is logged; the console when omitted.
+ * @param logger - Where a failed clipboard read or a throwing transform is logged; the console when
+ *   omitted.
+ * @param transform - Rewrites the text before it is pasted.
  */
-export const pasteSelectionAsPlainText = (editor: LexicalEditor, logger?: LoggerBasic) => {
+export const pasteSelectionAsPlainText = (
+  editor: LexicalEditor,
+  logger?: LoggerBasic,
+  transform?: PlainTextPasteTransform,
+) => {
   pasteFromClipboardRead(
     editor,
     async () => {
       const text = await navigator.clipboard.readText();
       if (!text) return undefined;
+      const pasted = transformOrKeep(cleanupText(text), transform, logger);
+      if (!pasted) return undefined;
       const data = new DataTransfer();
-      data.setData("text/plain", cleanupText(text));
+      data.setData("text/plain", pasted);
       return data;
     },
     logger,
   );
 };
+
+/** `text` as `transform` rewrites it, or `text` itself when there is no transform or it throws. */
+function transformOrKeep(
+  text: string,
+  transform: PlainTextPasteTransform | undefined,
+  logger: LoggerBasic | undefined,
+): string {
+  if (!transform) return text;
+  try {
+    return transform(text);
+  } catch (error) {
+    (logger ?? console).error(
+      "Paste as Plain Text is pasting the text as it is: its transform failed.",
+      error,
+    );
+    return text;
+  }
+}
 
 /**
  * Removes every marker glyph element (`data-text-type="marker"`) under `root`, in place. A marker

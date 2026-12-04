@@ -9,7 +9,12 @@
  */
 import { ClipboardPlugin } from "./ClipboardPlugin";
 import { ContextMenuPlugin } from "./ContextMenuPlugin";
-import { baseTestEnvironment, pressKeyThroughDom, settle } from "./react-test.utils";
+import {
+  baseTestEnvironment,
+  pressKeyThroughDom,
+  settle,
+  stubAsyncClipboard,
+} from "./react-test.utils";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -21,13 +26,15 @@ import {
   $getRoot,
   COMMAND_PRIORITY_LOW,
   COMMAND_PRIORITY_NORMAL,
+  COMMAND_PRIORITY_CRITICAL,
   COPY_COMMAND,
   KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   LexicalEditor,
+  PASTE_COMMAND,
   TextNode,
 } from "lexical";
-import { ReactElement, useEffect } from "react";
+import { ReactElement, useEffect, useState } from "react";
 import { $createParaNode, TypedMarkNode } from "shared";
 import { usjReactNodes } from "../../nodes/usj";
 
@@ -841,5 +848,69 @@ describe("ContextMenuPlugin — Paste", () => {
     await settle();
 
     expect(vi.mocked(navigator.clipboard.read)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ContextMenuPlugin — Paste as Plain Text through a transform", () => {
+  const PASTE_OPTION = 2;
+  const PASTE_PLAIN_OPTION = 3;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The `text/plain` of each paste the editor is asked to take after the menu option at `option`
+   * is chosen over a clipboard holding a tab and a backslash. */
+  async function pasteThroughMenu(
+    option: number,
+    transform: ((text: string) => string) | undefined,
+    transformAfterMount?: (text: string) => string,
+  ): Promise<string[]> {
+    stubAsyncClipboard("a\tb\\c");
+    const handle: { set?: (next: ((text: string) => string) | undefined) => void } = {};
+    function Controlled() {
+      const [current, set] = useState<((text: string) => string) | undefined>(() => transform);
+      useEffect(() => {
+        handle.set = (next) => set(() => next);
+      }, []);
+      return <ContextMenuPlugin plainTextPasteTransform={current} />;
+    }
+    const { editor } = await baseTestEnvironment(
+      () => {
+        $getRoot().append($createParaNode("p").append($createTextNode("In the beginning")));
+      },
+      <Controlled />,
+    );
+    if (transformAfterMount) await act(async () => handle.set?.(transformAfterMount));
+    const pasted: string[] = [];
+    editor.registerCommand(
+      PASTE_COMMAND,
+      (event) => {
+        pasted.push((event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "");
+        return true;
+      },
+      COMMAND_PRIORITY_CRITICAL,
+    );
+    await chooseContextMenuOption(editor, option);
+    await act(async () => {
+      for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return pasted;
+  }
+
+  it("Paste as Plain Text pastes the transformed text", async () => {
+    expect(await pasteThroughMenu(PASTE_PLAIN_OPTION, (text) => text.toUpperCase())).toEqual([
+      "A B\\C",
+    ]);
+  });
+
+  it("a transform given after mount is used", async () => {
+    expect(
+      await pasteThroughMenu(PASTE_PLAIN_OPTION, undefined, (text) => text.toUpperCase()),
+    ).toEqual(["A B\\C"]);
+  });
+
+  it("Paste is not transformed", async () => {
+    expect(await pasteThroughMenu(PASTE_OPTION, (text) => text.toUpperCase())).toEqual(["a b\\c"]);
   });
 });

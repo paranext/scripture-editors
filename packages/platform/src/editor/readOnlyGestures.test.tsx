@@ -10,6 +10,9 @@
  * Each gesture also runs once in the same view made editable, where it must change the document:
  * otherwise a read-only row passing would say nothing about the gesture.
  */
+// Reaching inside only for tests.
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { stubAsyncClipboard } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
 import {
   editorView,
   MountedEditor,
@@ -182,44 +185,6 @@ async function dispatch(mounted: MountedEditor, event: Event): Promise<void> {
     rootOf(mounted).dispatchEvent(event);
   });
   await settle();
-}
-
-/** Stands in the async clipboard the ref's paste and the paste shortcuts read, holding `text`. */
-function stubAsyncClipboard(text: string): void {
-  class FakeDataTransfer {
-    private readonly store = new Map<string, string>();
-    readonly files = [];
-    get types() {
-      return [...this.store.keys()];
-    }
-    setData(format: string, data: string) {
-      this.store.set(format, data);
-    }
-    getData(format: string) {
-      return this.store.get(format) ?? "";
-    }
-  }
-  class FakeClipboardEvent extends Event {
-    readonly clipboardData: FakeDataTransfer;
-    constructor(type: string, init: { clipboardData: FakeDataTransfer }) {
-      super(type);
-      this.clipboardData = init.clipboardData;
-    }
-  }
-  vi.stubGlobal("DataTransfer", FakeDataTransfer);
-  vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
-  vi.stubGlobal("navigator", {
-    ...navigator,
-    clipboard: {
-      read: async () => [
-        { types: ["text/plain"], getType: async () => ({ text: async () => text }) },
-      ],
-      readText: async () => text,
-      write: async () => undefined,
-      writeText: async () => undefined,
-    },
-    permissions: { query: async () => ({ state: "granted" }) },
-  });
 }
 
 // What jsdom lacks and the gestures reach in an editable editor: a cut copies through
