@@ -22,8 +22,5 @@ dist-ssr
 *.sln
 *.sw?
 
-# Collaboration
-/yjs-wss-db
-
 # Scripts
 /scripts/*.md

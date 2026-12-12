@@ -1,3 +1,4 @@
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 // Reaching inside only for tests.
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { createBasicTestEnvironment } from "../../../../../libs/shared/src/nodes/usj/test.utils";
@@ -19,13 +20,11 @@ import {
   editorStateGen1v1ImpliedPara,
   editorStateGen1v1ImpliedParaEmpty,
   editorStateGen1v1Nonstandard,
-  editorStateMarks,
   editorStateWithUnknownItems,
   usjGen1v1,
   usjGen1v1ImpliedPara,
   usjGen1v1ImpliedParaEmpty,
   usjGen1v1Nonstandard,
-  usjMarks,
   usjWithUnknownItems,
 } from "../../../../utilities/src/converters/usj/converter-test.data";
 import { editorView, itInView, paneRowScaffold } from "../editorViews.test-helpers";
@@ -114,7 +113,6 @@ import {
   TypedMarkNode,
   VERSE_MARKER,
   ZWSP,
-  COMMENT_MARK_TYPE,
   registerDisplayAnnotationBasis,
 } from "shared";
 
@@ -257,14 +255,6 @@ describe("Editor USJ Adaptor", () => {
     expect((frChar as MarkerObject & { closed?: string }).closed).toBe("false");
     expect(xtChar).toBeDefined();
     expect((xtChar as MarkerObject & { closed?: string }).closed).toBeUndefined();
-  });
-
-  it("should convert to USJ from Lexical editor state JSON with Marks", () => {
-    const editorState = editor.parseEditorState(editorStateMarks);
-
-    const usj = editorUsjAdaptor.deserializeEditorState(editorState);
-
-    expect(usj).toEqual(usjMarks);
   });
 
   it("should convert to USJ from Lexical editor state JSON with unknown items", () => {
@@ -475,17 +465,10 @@ describe("Editor USJ Adaptor — caret-host placeholder", () => {
       $build: () => [
         $createImmutableVerseNode("1"),
         $createTextNode("alpha"),
-        $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c1"] }).append($createTextNode(ZWSP)),
+        $createTypedMarkNode({ [TEST_MARK_TYPE]: ["a1"] }).append($createTextNode(ZWSP)),
         $createTextNode("beta"),
       ],
-      expected: [
-        { type: "verse", marker: "v", number: "1" },
-        "alpha",
-        { type: "ms", marker: "zmsc-s", sid: "c1" },
-        ZWSP,
-        { type: "ms", marker: "zmsc-e", eid: "c1" },
-        "beta",
-      ],
+      expected: [{ type: "verse", marker: "v", number: "1" }, `alpha${ZWSP}beta`],
     },
     {
       name: "right before a note",
@@ -553,7 +536,7 @@ describe("Editor USJ Adaptor — caret-host placeholder", () => {
             $createImmutableVerseNode("1"),
             $createTextNode("alpha "),
             $createCharNode("w").append(
-              $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c1"] }).append($createTextNode(NBSP)),
+              $createTypedMarkNode({ [TEST_MARK_TYPE]: ["a1"] }).append($createTextNode(NBSP)),
               $createTextNode(ZWSP),
             ),
           ),
@@ -574,12 +557,7 @@ describe("Editor USJ Adaptor — caret-host placeholder", () => {
           {
             type: "char",
             marker: "w",
-            content: [
-              { type: "ms", marker: "zmsc-s", sid: "c1" },
-              NBSP,
-              { type: "ms", marker: "zmsc-e", eid: "c1" },
-              ZWSP,
-            ],
+            content: [`${NBSP}${ZWSP}`],
           },
         ],
       },
@@ -763,7 +741,7 @@ describe("Editor USJ Adaptor — caret-host placeholder", () => {
   });
 
   it("standard view: still strips the separator when the first char-child text sits inside a TypedMarkNode", () => {
-    // A comment/annotation mark wrapping the span's first text right after the opening glyph
+    // An annotation mark wrapping the span's first text right after the opening glyph
     // must not hide the structural separator from the strip — TypedMarkNode is transparent on
     // both sides of the adjacency check, exactly as the live predicate treats it.
     const state = buildNestedCharState();
@@ -775,7 +753,7 @@ describe("Editor USJ Adaptor — caret-host placeholder", () => {
     expect(firstText.text.startsWith(NBSP)).toBe(true);
     const mark = {
       type: TypedMarkNode.getType(),
-      typedIDs: { "external-test": ["1"] },
+      typedIDs: { [TEST_MARK_TYPE]: ["1"] },
       direction: null,
       format: "",
       indent: 0,
@@ -1030,7 +1008,7 @@ describe("Editor USJ Adaptor — caret-host placeholder", () => {
 
     it("still drops the caller slot when an annotation mark wraps it", () => {
       // An annotation mark is presentation both the exporter and the logical content model splice
-      // away, so the caller slot has to be recognized THROUGH one: a comment placed on the caller
+      // away, so the caller slot has to be recognized THROUGH one: an annotation placed on the caller
       // must not turn the caller's display bytes (` + ` with an NBSP tail) into note content. It
       // would come back as a second, fabricated caller on the next load, and compound on every
       // save/load cycle after that.
@@ -1042,7 +1020,7 @@ describe("Editor USJ Adaptor — caret-host placeholder", () => {
         throw new Error("Expected the note's caller-slot node at index 1");
       const mark = {
         type: TypedMarkNode.getType(),
-        typedIDs: { "external-test": ["1"] },
+        typedIDs: { [TEST_MARK_TYPE]: ["1"] },
         direction: null,
         format: "",
         indent: 0,
@@ -1751,80 +1729,6 @@ describe("Note caller index vs the USJ note walk", () => {
         { type: "verse", marker: "v", number: "1" },
         "in the days",
       ]);
-    });
-  });
-});
-
-describe("Editor USJ Adaptor — comment milestones", () => {
-  it("ends each of two separate comments once", () => {
-    const { editor: markEditor } = createBasicTestEnvironment(nodes, () => {
-      $getRoot().append(
-        $createParaNode("p").append(
-          $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c1"] }).append($createTextNode("alpha")),
-          $createTextNode(" bravo "),
-          $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c2"] }).append($createTextNode("charlie")),
-        ),
-      );
-    });
-
-    const usj = editorUsjAdaptor.deserializeEditorState(markEditor.getEditorState());
-
-    expect(usj?.content).toEqual([
-      {
-        type: "para",
-        marker: "p",
-        content: [
-          { type: "ms", marker: "zmsc-s", sid: "c1" },
-          "alpha",
-          { type: "ms", marker: "zmsc-e", eid: "c1" },
-          " bravo ",
-          { type: "ms", marker: "zmsc-s", sid: "c2" },
-          "charlie",
-          { type: "ms", marker: "zmsc-e", eid: "c2" },
-        ],
-      },
-    ]);
-  });
-
-  describe("beside an annotation that is not a comment", () => {
-    it.each([
-      [
-        "an adjacent one",
-        () => [
-          $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c1"] }).append($createTextNode("alpha")),
-          $createTypedMarkNode({ "external-find": ["f1"] }).append($createTextNode("bravo")),
-        ],
-        ["alpha", "bravo"],
-      ],
-      [
-        "an overlapping one",
-        () => [
-          $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c1"] }).append($createTextNode("alpha")),
-          $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c1"], "external-find": ["f1"] }).append(
-            $createTextNode("bravo"),
-          ),
-          $createTypedMarkNode({ "external-find": ["f1"] }).append($createTextNode("charlie")),
-        ],
-        ["alpha", "bravo", "charlie"],
-      ],
-    ])("ends the comment and keeps every text on reload (%s)", (_label, $marks, words) => {
-      const { editor: markEditor } = createBasicTestEnvironment(nodes, () => {
-        $getRoot().append($createParaNode("p").append(...$marks()));
-      });
-
-      const usj = editorUsjAdaptor.deserializeEditorState(markEditor.getEditorState());
-
-      if (!usj) throw new Error("expected the editor state to export");
-      const milestones = JSON.stringify(usj).match(/"marker":"zmsc-[se]"/g);
-      expect(milestones).toEqual(['"marker":"zmsc-s"', '"marker":"zmsc-e"']);
-      const view = getViewOptions(FORMATTED_VIEW_MODE);
-      initializeSerialize(undefined, undefined);
-      reset();
-      const state = serializeEditorState(usj, view);
-      const { editor: reloaded } = createBasicTestEnvironment(nodes);
-      reloaded.setEditorState(reloaded.parseEditorState(JSON.stringify({ root: state.root })));
-      const text = reloaded.getEditorState().read(() => $getRoot().getTextContent());
-      expect(text).toBe(words.join(""));
     });
   });
 });

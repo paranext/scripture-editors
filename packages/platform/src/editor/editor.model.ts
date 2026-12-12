@@ -144,10 +144,8 @@ export interface EditorRef {
    * history are untouched. Settling is uniform: a half-typed `|stuf` settles to literal content,
    * because that is what those bytes mean to anything that parses them.
    *
-   * Annotations are never part of it; a comment's `zmsc` milestones cover only the text it holds,
-   * never display bytes (an attribute value is a string, and a glyph or verse number has no place
-   * for a milestone). A host that needs such an annotation again after `setUsj` re-applies it from
-   * its own anchor.
+   * Annotations are never part of it. A host that needs an annotation again after `setUsj`
+   * re-applies it from its own anchor.
    */
   getUsj(): Usj | undefined;
   /**
@@ -338,8 +336,7 @@ export interface EditorRef {
    *
    * @returns the selection location or range, or `undefined` only when there is no text selection
    *   (none, or a selected paragraph marker — see {@link EditorRef.getSelectedParaMarker}) — never
-   *   because a position could not be expressed. The json-path in the selection assumes no
-   *   comment Milestone nodes are present in the USJ.
+   *   because a position could not be expressed.
    */
   getSelection(): SelectionRange | undefined;
   /**
@@ -373,8 +370,7 @@ export interface EditorRef {
    * same as outbound, each end of a range on its own. A position basis the live tree has moved on
    * from is rebuilt (and the rebuild logged as an error), never refused.
    *
-   * @param selection - A selection location or range. The json-path in the selection assumes no
-   *   comment Milestone nodes are present in the USJ.
+   * @param selection - A selection location or range.
    */
   setSelection(selection: SelectionRange): void;
   /**
@@ -476,12 +472,9 @@ export interface EditorRef {
    * way. A redo replays it the same way: after an undo, a set or removal the host makes is undone
    * again by a redo, silently. A host re-applies its own annotations on the next change, after an
    * undo or a redo as after a reload:
-   * setting the ones it holds and removing any it no longer holds. A
-   * comment the user adds or deletes in `Marginal`'s comment panel is not set through this method:
-   * it is the user's own edit, an undo step of its own.
+   * setting the ones it holds and removing any it no longer holds.
    *
-   * @param selection - An annotation range containing the start and end location. The json-path
-   *   in an annotation location assumes no comment Milestone nodes are present in the USJ.
+   * @param selection - An annotation range containing the start and end location.
    * @param type - Type of the annotation.
    * @param id - ID of the annotation.
    * @param callbacks - Optional click / removal / hover handlers. Each is independently

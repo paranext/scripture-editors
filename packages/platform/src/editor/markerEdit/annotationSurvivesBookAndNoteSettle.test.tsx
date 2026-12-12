@@ -5,13 +5,14 @@
  * and splices fresh nodes in, so an annotation in that scope survives only if the settle carries it
  * across by bytes, the way every other settle scope does (annotationSurvivesSettle.test.tsx).
  *
- * The rows pin that a comment over content and a hold on display bytes (a glyph, a caller) are
- * still on the same bytes once the settle has run, that the host is never told either was
- * destroyed, and that `getUsj()` taken while the edit was still pending already showed them there.
+ * The rows pin that an annotation over content or held on display bytes (a glyph, a caller) is
+ * still on the same bytes once the settle has run, that the host is never told it was destroyed,
+ * and that `getUsj()` taken while the edit was still pending already read as the settled document.
  *
  * Standard view, the view the marker-edit engine runs in, plus one row with expanded notes, where
  * the note stays expanded once it is closed.
  */
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 import { mountExpandedNoteEditor, mountStandardViewEditor } from "../settledGetUsj.test-helpers";
 import { mountInView, oracleView } from "../annotationLocations/annotationLocations.test-helpers";
 import { contentPath, propertyPath, $textContaining } from "../positions/positions.test-helpers";
@@ -34,7 +35,6 @@ import {
   $isTypedMarkNode,
   $reportDestroyedDisplayOwner,
   $wrapSelectionInTypedMarkNode,
-  COMMENT_MARK_TYPE,
   TypedMarkNode,
   TypedMarkOnRemove,
 } from "shared";
@@ -77,9 +77,9 @@ async function annotate(
   });
 }
 
-/** Put comment `id` on `word` the way an in-editor comment surface does — a comment mark is the
- * annotation `getUsj()` writes into the document, as a milestone pair. */
-async function comment(lexical: LexicalEditor, word: string, id: string): Promise<void> {
+/** Wrap `word` in a mark with `id` directly in the tree, the way an in-editor surface marks text
+ * without going through the public ref. */
+async function mark(lexical: LexicalEditor, word: string, id: string): Promise<void> {
   await act(async () => {
     lexical.update(() => {
       const text = $textContaining(word);
@@ -87,51 +87,10 @@ async function comment(lexical: LexicalEditor, word: string, id: string): Promis
       const selection = $createRangeSelection();
       selection.anchor.set(text.getKey(), start, "text");
       selection.focus.set(text.getKey(), start + word.length, "text");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, id);
+      $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, id);
     });
     await Promise.resolve();
   });
-}
-
-/** `word` between comment `id`'s milestones, the way `getUsj()` writes a comment. */
-function commented(word: string, id: string): MarkerContent[] {
-  return [
-    { type: "ms", marker: "zmsc-s", sid: id },
-    word,
-    { type: "ms", marker: "zmsc-e", eid: id },
-  ];
-}
-
-/** `usj` with every comment milestone a carried mark writes left out, so the rest of the document
- * can be compared with the one the edit alone produces. */
-function withoutAnnotationMilestones(content: MarkerContent[] | undefined): MarkerContent[] {
-  return (content ?? []).flatMap((item): MarkerContent[] => {
-    if (typeof item === "string") return [item];
-    if (item.type === "ms" && /^zmsc-[se]$/.test(item.marker ?? "")) return [];
-    return [
-      { ...item, ...(item.content && { content: withoutAnnotationMilestones(item.content) }) },
-    ];
-  });
-}
-
-/** Adjacent strings joined, the way a document without the milestones between them reads. */
-function joinedStrings(content: MarkerContent[]): MarkerContent[] {
-  const out: MarkerContent[] = [];
-  for (const item of content) {
-    const previous = out[out.length - 1];
-    if (typeof item === "string" && typeof previous === "string") out[out.length - 1] += item;
-    else
-      out.push(
-        typeof item === "string" || !item.content
-          ? item
-          : { ...item, content: joinedStrings(item.content) },
-      );
-  }
-  return out;
-}
-
-function documentOf(usj: Usj | undefined): MarkerContent[] {
-  return joinedStrings(withoutAnnotationMilestones(usj?.content));
 }
 
 /** Replace `needle` in the text node holding it with `typed`, the caret left after `typed`. */
@@ -200,7 +159,7 @@ describe("an annotation in the `\\id` line", () => {
     const onRemove: Mock<TypedMarkOnRemove> = vi.fn();
     const mounted = await mountStandardViewEditor(bookLineUsj);
     await annotate(mounted, genesisRange, "c1", onRemove);
-    await comment(mounted.lexical, "edition", "k1");
+    await mark(mounted.lexical, "edition", "k1");
     expect(annotatedText(mounted.lexical)).toEqual({ c1: ["Genesis"], k1: ["edition"] });
 
     await typeCharMarkerInBookLine(mounted);
@@ -220,7 +179,7 @@ describe("an annotation in the `\\id` line", () => {
     ).toBe(true);
     expect(annotatedText(mounted.lexical)).toEqual({ c1: ["Genesis"], k1: ["edition"] });
     expect(onRemove).not.toHaveBeenCalled();
-    expect(bookContent(settled)?.slice(3, 6)).toEqual(commented("edition", "k1"));
+    expect(bookContent(settled)?.[2]).toBe(" edition text ");
     expect(pending).toEqual(settled);
   });
 
@@ -228,7 +187,7 @@ describe("an annotation in the `\\id` line", () => {
     const onRemove: Mock<TypedMarkOnRemove> = vi.fn();
     const mounted = await mountStandardViewEditor(bookLineUsj);
     await annotate(mounted, genesisRange, "c1", onRemove);
-    await comment(mounted.lexical, "text", "k2");
+    await mark(mounted.lexical, "text", "k2");
     expect(annotatedText(mounted.lexical)).toEqual({ c1: ["Genesis"], k2: ["text"] });
 
     await typeParaMarkerInBookLine(mounted);
@@ -237,12 +196,7 @@ describe("an annotation in the `\\id` line", () => {
     const settled = mounted.ref.current?.getUsj();
 
     // The line really settled: what followed the typed `\p` is a paragraph after the line.
-    expect(documentOf(settled)[1]).toEqual({ type: "para", marker: "p", content: ["text"] });
-    expect(settled?.content[1]).toEqual({
-      type: "para",
-      marker: "p",
-      content: commented("text", "k2"),
-    });
+    expect(settled?.content[1]).toEqual({ type: "para", marker: "p", content: ["text"] });
     expect(annotatedText(mounted.lexical)).toEqual({ c1: ["Genesis"], k2: ["text"] });
     expect(onRemove).not.toHaveBeenCalled();
     expect(pending).toEqual(settled);
@@ -250,7 +204,7 @@ describe("an annotation in the `\\id` line", () => {
 
   it("is already on its word in getUsj() while a marker typed in the line is still pending", async () => {
     const mounted = await mountStandardViewEditor(bookLineUsj);
-    await comment(mounted.lexical, "edition", "k1");
+    await mark(mounted.lexical, "edition", "k1");
 
     // An unterminated marker stays literal until the edit is committed.
     await retype(mounted.lexical, " text", " text \\wj");
@@ -265,7 +219,7 @@ describe("an annotation in the `\\id` line", () => {
 
     expect(JSON.stringify(settled)).toContain('"marker":"wj"');
     expect(annotatedText(mounted.lexical)).toEqual({ k1: ["edition"] });
-    expect(bookContent(settled)?.slice(3, 6)).toEqual(commented("edition", "k1"));
+    expect(bookContent(settled)?.[2]).toBe(" edition text ");
     expect(pending).toEqual(settled);
   });
 
@@ -352,9 +306,9 @@ async function pendCloserAfterGap(mounted: Mounted): Promise<void> {
   });
 }
 
-/** The settled paragraph's content, comment milestones left out. */
+/** The settled paragraph's content. */
 function paraDocument(usj: Usj | undefined): MarkerContent[] | undefined {
-  const para = documentOf(usj)[2];
+  const para = usj?.content[2];
   return typeof para === "object" ? para.content : undefined;
 }
 
@@ -375,7 +329,7 @@ describe("an annotation in a note closed at a typed closer", () => {
     const mounted = await mountStandardViewEditor(unclosedNoteUsj);
     await annotate(mounted, noteWordRange("alpha"), "in", onRemove);
     await annotate(mounted, noteWordRange("delta"), "out", onRemove);
-    await comment(mounted.lexical, "beta", "k1");
+    await mark(mounted.lexical, "beta", "k1");
     expect(annotatedText(mounted.lexical)).toEqual({ in: ["alpha"], k1: ["beta"], out: ["delta"] });
 
     await typeCloserAfterGap(mounted);
@@ -393,19 +347,13 @@ describe("an annotation in a note closed at a typed closer", () => {
     ).toBe(false);
     expect(annotatedText(mounted.lexical)).toEqual({ in: ["alpha"], k1: ["beta"], out: ["delta"] });
     expect(onRemove).not.toHaveBeenCalled();
-    const para = settled?.content[2];
-    expect(typeof para === "object" ? para.content?.slice(2) : undefined).toEqual([
-      " ",
-      ...commented("beta", "k1"),
-      " delta after",
-    ]);
     expect(pending).toEqual(settled);
   });
 
   it("is already where the close leaves it in getUsj() while the close is pending", async () => {
     const mounted = await mountStandardViewEditor(unclosedNoteUsj);
-    await comment(mounted.lexical, "alpha", "k0");
-    await comment(mounted.lexical, "beta", "k1");
+    await mark(mounted.lexical, "alpha", "k0");
+    await mark(mounted.lexical, "beta", "k1");
 
     await pendCloserAfterGap(mounted);
     expect(
@@ -417,12 +365,6 @@ describe("an annotation in a note closed at a typed closer", () => {
 
     expect(paraDocument(settled)).toEqual(closedPara);
     expect(annotatedText(mounted.lexical)).toEqual({ k0: ["alpha"], k1: ["beta"] });
-    const para = settled?.content[2];
-    expect(typeof para === "object" ? para.content?.slice(2) : undefined).toEqual([
-      " ",
-      ...commented("beta", "k1"),
-      " delta after",
-    ]);
     expect(pending).toEqual(settled);
   });
 
@@ -494,10 +436,10 @@ describe("an annotation in a note closed at a typed closer", () => {
       expect(onRemove).not.toHaveBeenCalled();
     });
 
-    it("leaves a comment after the shell on its word in getUsj() while the close is pending", async () => {
+    it("leaves a mark after the shell on its word in getUsj() while the close is pending", async () => {
       const mounted = await mountStandardViewEditor(unclosedNoteUsj);
       await annotate(mounted, fRange, "1");
-      await comment(mounted.lexical, "alpha", "k0");
+      await mark(mounted.lexical, "alpha", "k0");
 
       await pendCloserAfterGap(mounted);
       const pending = mounted.ref.current?.getUsj();
@@ -505,13 +447,6 @@ describe("an annotation in a note closed at a typed closer", () => {
       const settled = mounted.ref.current?.getUsj();
 
       expect(paraDocument(settled)).toEqual(closedPara);
-      const para = settled?.content[2];
-      const noteObject = typeof para === "object" ? para.content?.[1] : undefined;
-      const ft = typeof noteObject === "object" ? noteObject.content?.[0] : undefined;
-      expect(typeof ft === "object" ? ft.content : undefined).toEqual([
-        ...commented("alpha", "k0"),
-        " gap",
-      ]);
       expect(displayAnnotated(mounted.lexical)).toEqual({ "1": ["f"] });
       expect(annotatedText(mounted.lexical)).toEqual({ k0: ["alpha"] });
       expect(pending).toEqual(settled);
@@ -523,7 +458,7 @@ describe("an annotation in a note closed at a typed closer", () => {
     const mounted = await mountExpandedNoteEditor(unclosedNoteUsj);
     await annotate(mounted, noteWordRange("alpha"), "in", onRemove);
     await annotate(mounted, noteWordRange("delta"), "out", onRemove);
-    await comment(mounted.lexical, "beta", "k1");
+    await mark(mounted.lexical, "beta", "k1");
 
     await typeCloserAfterGap(mounted);
     const pending = mounted.ref.current?.getUsj();

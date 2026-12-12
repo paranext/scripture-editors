@@ -10,14 +10,11 @@ import {
   mountInView,
   MountedInView,
 } from "../annotationLocations/annotationLocations.test-helpers";
-import { $addCommentAnnotation } from "../../marginal/comments/commentAnnotations.utils";
-import { $textContaining, twoParaUsj, typeOver } from "../positions/positions.test-helpers";
-import { settleByBlurAndCommit } from "./displayAnnotations.test-helpers";
+import { $textContaining, twoParaUsj } from "../positions/positions.test-helpers";
 import { pendingOracleView } from "./pendingSettledOracle.test-helpers";
 import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
 import {
-  $createRangeSelection,
   $getRoot,
   $getSelection,
   $isElementNode,
@@ -214,26 +211,6 @@ describe("an annotation and the marker edits the engine holds pending", () => {
     }
     expect(pendingUsj[1]).toBe(pendingUsj[0]);
     expect(pendingUsj[0]).toContain('"altnumber":"3x"');
-  });
-
-  it("keeps a typed literal pending when a comment is set over it, and settles it as it read", async () => {
-    const mounted = await mountInView(twoParaUsj(["plain body"]), view);
-    await typeOver(mounted.lexical, "plain body", "plain \\q1 body", 7);
-    expect(isPending(mounted)).toBe(true);
-    // The comment panel's own wrap, over `pl`, with the caret left where it was.
-    await commit(mounted, () => {
-      const literal = $textContaining("plain");
-      const range = $createRangeSelection();
-      range.anchor.set(literal.getKey(), 0, "text");
-      range.focus.set(literal.getKey(), 2, "text");
-      $addCommentAnnotation(range, "c1");
-    });
-    expect(isPending(mounted)).toBe(true);
-    const pending = JSON.stringify(mounted.ref.current?.getUsj());
-    settleByBlurAndCommit(mounted);
-    expect(isPending(mounted)).toBe(false);
-    expect(JSON.stringify(mounted.ref.current?.getUsj())).toBe(pending);
-    mounted.unmount();
   });
 
   it("still pends a keystroke that one commit batches with an annotation", async () => {

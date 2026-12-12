@@ -26,7 +26,6 @@ import { $isMarkerNode } from "./MarkerNode.js";
 import {
   $createTypedMarkNode,
   $isTypedMarkNode,
-  COMMENT_MARK_TYPE,
   TypedMarkOnClick,
   TypedMarkOnMouseEnter,
   TypedMarkOnMouseLeave,
@@ -360,9 +359,4 @@ export function $wrapSelectionInTypedMarkNode(
   }
   if (carrierAnnotated)
     $registerDisplayAnnotation(type, id, { onClick, onRemove, onMouseEnter, onMouseLeave });
-  // Make selection collapsed at the end for comments.
-  if (type === COMMENT_MARK_TYPE && $isElementNode(lastCreatedMarkNode)) {
-    if (isBackward) lastCreatedMarkNode.selectStart();
-    else lastCreatedMarkNode.selectEnd();
-  }
 }

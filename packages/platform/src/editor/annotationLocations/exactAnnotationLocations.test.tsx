@@ -4,6 +4,7 @@
  *
  * Standard view.
  */
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 import {
   $byteLoc,
   $byteNodes,
@@ -56,7 +57,6 @@ import {
   COPY_COMMAND,
   LexicalNode,
   PASTE_COMMAND,
-  RangeSelection,
   REDO_COMMAND,
   TextNode,
   UNDO_COMMAND,
@@ -71,7 +71,6 @@ import {
   $isTypedMarkNode,
   $wrapSelectionInTypedMarkNode,
   CharNode,
-  COMMENT_MARK_TYPE,
   NBSP,
   NoteNode,
   TypedMarkNode,
@@ -273,7 +272,7 @@ describe("an annotation inside a figure caption", () => {
   );
 
   it.each(enabledViews(["standard", "formatted", "paragraph-structure"]))(
-    "keeps the caption when a comment is made inside it (%s)",
+    "keeps the caption when an annotation is made inside it (%s)",
     async (name) => {
       const mounted = await mountInView(richUsj, oracleView(name));
 
@@ -283,7 +282,7 @@ describe("an annotation inside a figure caption", () => {
           const selection = $createRangeSelection();
           selection.anchor.set(text.getKey(), 2, "text");
           selection.focus.set(text.getKey(), 4, "text");
-          $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+          $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
         });
         await Promise.resolve();
       });
@@ -749,7 +748,7 @@ describe("an annotation over a no-break space the text itself contains", () => {
   );
 
   it.each(enabledViews(["unformatted", "visible"]))(
-    "keeps it inside a comment through a save (%s)",
+    "keeps it inside an annotation through a save (%s)",
     async (name) => {
       const mounted = await mountInView(tildeUsj, oracleView(name));
 
@@ -759,7 +758,7 @@ describe("an annotation over a no-break space the text itself contains", () => {
           const selection = $createRangeSelection();
           selection.anchor.set(text.getKey(), 5, "text");
           selection.focus.set(text.getKey(), 6, "text");
-          $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+          $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
         });
         await Promise.resolve();
       });
@@ -768,10 +767,6 @@ describe("an annotation over a no-break space the text itself contains", () => {
       if (!para || typeof para === "string") throw new Error("expected a paragraph");
       const text = (para.content ?? []).filter((item) => typeof item === "string").join("");
       expect(text).toBe(`Tilde${NBSP}should be`);
-      const milestones = (para.content ?? []).filter(
-        (item) => typeof item !== "string" && item.type === "ms",
-      );
-      expect(milestones).toHaveLength(2);
     },
   );
 });
@@ -906,7 +901,7 @@ function causes(onRemove: Mock<TypedMarkOnRemove>): string[] {
 }
 
 /** The `content` of the first char span with `marker` in `usj`'s first paragraph (content[2]) —
- * found by marker, since the comment's milestones shift the indexes around it. */
+ * found by marker. */
 function spanContentIn(usj: Usj | undefined, marker: string): MarkerContent[] {
   const para = usj?.content[2];
   if (!para || typeof para === "string") throw new Error("expected a paragraph at content[2]");
@@ -915,41 +910,6 @@ function spanContentIn(usj: Usj | undefined, marker: string): MarkerContent[] {
   );
   if (!span || typeof span === "string") throw new Error(`no \\${marker} span in the paragraph`);
   return span.content ?? [];
-}
-
-/** Whether `item` is a comment milestone of `kind` (`zmsc-s` or `zmsc-e`) for comment `id`. */
-function isCommentMilestone(item: MarkerContent | undefined, kind: "s" | "e", id: string): boolean {
-  if (!item || typeof item === "string" || item.marker !== `zmsc-${kind}`) return false;
-  const ids: { sid?: unknown; eid?: unknown } = item;
-  return (kind === "s" ? ids.sid : ids.eid) === id;
-}
-
-/** Wraps comment `id` over the live range `$select` builds, in one update. */
-async function commentOver(
-  mounted: MountedInView,
-  id: string,
-  $select: () => RangeSelection | undefined,
-): Promise<void> {
-  await act(async () => {
-    mounted.lexical.update(() => {
-      const selection = $select();
-      if (!selection) throw new Error("the range did not resolve");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, id);
-    });
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-}
-
-/** Reloads `mounted` from its own `getUsj()`, which it returns. */
-async function reloadFromOwnUsj(mounted: MountedInView): Promise<Usj | undefined> {
-  const usj = mounted.ref.current?.getUsj();
-  if (!usj) throw new Error("no USJ to reload");
-  await act(async () => {
-    mounted.ref.current?.setUsj(usj);
-    await Promise.resolve();
-  });
-  return usj;
 }
 
 describe("a range into part of an inline element", () => {
@@ -971,68 +931,6 @@ describe("a range into part of an inline element", () => {
     const held = mounted.lexical.getEditorState().read(() => $heldBytes(HELD_TYPE, "part"));
     expect(held).toBe(" the \\ndLO");
   });
-
-  it("keeps a comment on the same bytes through a save and reload", async () => {
-    const mounted = await mountInView(richUsj, standard);
-    await commentOver(mounted, "c9", () => $getRangeFromUsjSelection(intoSpanRange, standard));
-    const before = mounted.lexical.getEditorState().read(() => $markTexts(COMMENT_MARK_TYPE, "c9"));
-    expect(before).toEqual([" the ", "LO"]);
-
-    const saved = await reloadFromOwnUsj(mounted);
-
-    const spanContent = spanContentIn(saved, "nd");
-    const loAt = spanContent.indexOf("LO");
-    expect(loAt).toBeGreaterThan(0);
-    expect(isCommentMilestone(spanContent[loAt - 1], "s", "c9")).toBe(true);
-    expect(isCommentMilestone(spanContent[loAt + 1], "e", "c9")).toBe(true);
-    expect(
-      mounted.lexical.getEditorState().read(() => $markTexts(COMMENT_MARK_TYPE, "c9")),
-    ).toEqual(before);
-  });
-
-  /** `\p x \add a \+nd b\+nd* c\add* y`. */
-  const nestedUsj: Usj = twoParaUsj([
-    "x ",
-    {
-      type: "char",
-      marker: "add",
-      content: ["a ", { type: "char", marker: "nd", content: ["b"] }, " c"],
-    },
-    " y",
-  ]);
-
-  it.each<{ from: string; needle: string; offset: number; outside: string[] }>([
-    { from: "`a`, after the outer span's separator", needle: "a ", offset: 1, outside: [] },
-    { from: "the text before the outer span", needle: "x ", offset: 1, outside: [" "] },
-  ])(
-    "keeps the outer span in place for a comment from $from to the end of a nested span it covers whole",
-    async ({ needle, offset, outside }) => {
-      const mounted = await mountInView(nestedUsj, standard);
-      await commentOver(mounted, "c8", () => {
-        const selection = $createRangeSelection();
-        selection.anchor.set($textContaining(needle).getKey(), offset, "text");
-        selection.focus.set($textContaining(" c").getKey(), 0, "text");
-        return selection;
-      });
-      const before = mounted.lexical
-        .getEditorState()
-        .read(() => $markTexts(COMMENT_MARK_TYPE, "c8"));
-      expect(before).toEqual([...outside, `a \\+nd${NBSP}b\\+nd*`]);
-
-      const saved = await reloadFromOwnUsj(mounted);
-
-      const addContent = spanContentIn(saved, "add");
-      const ndAt = addContent.findIndex((item) => typeof item !== "string" && item.marker === "nd");
-      expect(isCommentMilestone(addContent[0], "s", "c8")).toBe(true);
-      expect(addContent[1]).toBe("a ");
-      expect(ndAt).toBe(2);
-      expect(isCommentMilestone(addContent[ndAt + 1], "e", "c8")).toBe(true);
-      expect(addContent[ndAt + 2]).toBe(" c");
-      expect(
-        mounted.lexical.getEditorState().read(() => $markTexts(COMMENT_MARK_TYPE, "c8")),
-      ).toEqual(before);
-    },
-  );
 
   it("keeps marks inside a span through a settle elsewhere in the paragraph", async () => {
     const mounted = await mountInView(richUsj, standard);
@@ -1940,7 +1838,7 @@ describe("removal is reported by what holds the annotation now", () => {
     });
     settleByBlurAndCommit(mounted);
     expect(displayAnnotated(mounted.lexical)).toEqual({ L: ["grace"] });
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "L"))).toEqual(
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "L"))).toEqual(
       [],
     );
     return mounted;
@@ -1979,7 +1877,7 @@ describe("removal is reported by what holds the annotation now", () => {
     await userDeletesWord(mounted);
 
     expect(displayAnnotated(mounted.lexical)).toEqual({});
-    expect(onRemove.mock.calls).toEqual([["external-test", "L", "destroyed", "grace"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "L", "destroyed", "grace"]]);
     await removeL(mounted);
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
@@ -1991,7 +1889,7 @@ describe("removal is reported by what holds the annotation now", () => {
     await removeL(mounted);
 
     expect(displayAnnotated(mounted.lexical)).toEqual({});
-    expect(onRemove.mock.calls).toEqual([["external-test", "L", "removed", "grace"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "L", "removed", "grace"]]);
     // Setting and removing an annotation add no undo step: the undo reverts the typing the
     // annotation was set on, which had no annotation.
     await act(async () => mounted.lexical.dispatchCommand(UNDO_COMMAND, undefined));
@@ -2012,7 +1910,7 @@ describe("removal is reported by what holds the annotation now", () => {
       );
       await Promise.resolve();
     });
-    const $marks = () => $markTexts("external-test", "L");
+    const $marks = () => $markTexts(TEST_MARK_TYPE, "L");
     expect(mounted.lexical.getEditorState().read($marks)).toEqual(["In the ", "grace"]);
     expect(displayAnnotated(mounted.lexical)).toEqual({ L: ["\\w", "|grace"] });
 
@@ -2031,7 +1929,7 @@ describe("removal is reported by what holds the annotation now", () => {
     });
 
     expect(onRemove.mock.calls.slice(1)).toEqual([
-      ["external-test", "L", "destroyed", `In the${NBSP}`],
+      [TEST_MARK_TYPE, "L", "destroyed", `In the${NBSP}`],
     ]);
   });
 
@@ -2061,7 +1959,7 @@ describe("removal is reported by what holds the annotation now", () => {
     settleByBlurAndCommit(mounted);
 
     expect(spanContentIn(mounted.ref.current?.getUsj(), "nd")).toEqual(["LORD"]);
-    const $held = (id: string) => () => $markTexts("external-test", id).join("");
+    const $held = (id: string) => () => $markTexts(TEST_MARK_TYPE, id).join("");
     expect(mounted.lexical.getEditorState().read($held("bravo"))).toBe("bravo");
     expect(mounted.lexical.getEditorState().read($held("straddle"))).toBe("bravo char");
     expect(onRemove).not.toHaveBeenCalled();
@@ -2126,16 +2024,16 @@ describe("removal is reported by what holds the annotation now", () => {
   it("reports destroyed once when a selection deletes exactly a mark's text", async () => {
     const onRemove = vi.fn<TypedMarkOnRemove>();
     const mounted = await mountGraceMark(onRemove);
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual([
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual([
       "grace",
     ]);
 
     await selectAndDelete(mounted, "grace", 0, "grace", "grace".length);
 
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual(
       [],
     );
-    expect(onRemove.mock.calls).toEqual([["external-test", "G", "destroyed", "grace"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "G", "destroyed", "grace"]]);
     await act(async () => {
       mounted.ref.current?.removeAnnotation("test", "G");
       await Promise.resolve();
@@ -2159,12 +2057,12 @@ describe("removal is reported by what holds the annotation now", () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
 
     await act(async () => mounted.lexical.dispatchCommand(UNDO_COMMAND, undefined));
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual([
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual([
       "grace",
     ]);
     await act(async () => mounted.lexical.dispatchCommand(REDO_COMMAND, undefined));
 
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual(
       [],
     );
     expect(onRemove).toHaveBeenCalledTimes(1);
@@ -2181,7 +2079,7 @@ describe("removal is reported by what holds the annotation now", () => {
       await Promise.resolve();
     });
 
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual(
       [],
     );
     expect(onRemove).not.toHaveBeenCalled();
@@ -2195,17 +2093,17 @@ describe("removal is reported by what holds the annotation now", () => {
 
     await setGrace(mounted, onRemove, "G", second);
 
-    expect(onRemove.mock.calls).toEqual([["external-test", "G", "removed", "grace"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "G", "removed", "grace"]]);
     await act(async () => {
       mounted.lexical.update(() => {
-        const text = $markHolding("external-test", "G").getFirstDescendant();
+        const text = $markHolding(TEST_MARK_TYPE, "G").getFirstDescendant();
         if (!$isTextNode(text)) throw new Error("the mark holds no text");
         text.select(0, text.getTextContentSize()).removeText();
       });
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(onRemove.mock.calls.slice(1)).toEqual([["external-test", "G", "destroyed", "grace"]]);
+    expect(onRemove.mock.calls.slice(1)).toEqual([[TEST_MARK_TYPE, "G", "destroyed", "grace"]]);
   });
 
   it("reports once when a selection delete and removeAnnotation of the same id share a commit", async () => {
@@ -2219,7 +2117,7 @@ describe("removal is reported by what holds the annotation now", () => {
       await Promise.resolve();
     });
 
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual(
       [],
     );
     expect(onRemove).toHaveBeenCalledTimes(1);
@@ -2243,10 +2141,10 @@ describe("removal is reported by what holds the annotation now", () => {
       await Promise.resolve();
     });
 
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "Y"))).toEqual([
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "Y"))).toEqual([
       "depart",
     ]);
-    expect(onRemove.mock.calls).toEqual([["external-test", "G", "destroyed", "grace"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "G", "destroyed", "grace"]]);
   });
 
   describe("after a selection delete that reported the mark is undone", () => {
@@ -2255,16 +2153,16 @@ describe("removal is reported by what holds the annotation now", () => {
       const mounted = await mountGraceMark(onRemove);
       await selectAndDelete(mounted, "grace", 0, "grace", "grace".length);
       await undo(mounted);
-      expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
-        ["grace"],
-      );
+      expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual([
+        "grace",
+      ]);
 
       await selectAndDelete(mounted, "In the ", "In th".length, " of God", 2);
 
-      expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
+      expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual(
         [],
       );
-      expect(onRemove.mock.calls).toEqual([["external-test", "G", "destroyed", "grace"]]);
+      expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "G", "destroyed", "grace"]]);
     });
 
     it("reports nothing more when the host removes the annotation", async () => {
@@ -2278,10 +2176,10 @@ describe("removal is reported by what holds the annotation now", () => {
         await Promise.resolve();
       });
 
-      expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
+      expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual(
         [],
       );
-      expect(onRemove.mock.calls).toEqual([["external-test", "G", "destroyed", "grace"]]);
+      expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "G", "destroyed", "grace"]]);
     });
   });
 
@@ -2294,7 +2192,7 @@ describe("removal is reported by what holds the annotation now", () => {
 
     await selectAndDelete(mounted, "grace", 0, "grace", "grace".length);
 
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual(
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual(
       [],
     );
     expect(causes(onRemove)).toEqual(["destroyed"]);
@@ -2305,14 +2203,14 @@ describe("removal is reported by what holds the annotation now", () => {
     const mounted = await mountGraceMark(onRemove);
     const removeMark = async () =>
       act(async () => {
-        mounted.lexical.update(() => $markHolding("external-test", "G").remove());
+        mounted.lexical.update(() => $markHolding(TEST_MARK_TYPE, "G").remove());
         await Promise.resolve();
         await Promise.resolve();
       });
     await removeMark();
-    expect(onRemove.mock.calls).toEqual([["external-test", "G", "destroyed", "grace"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "G", "destroyed", "grace"]]);
     await undo(mounted);
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "G"))).toEqual([
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "G"))).toEqual([
       "grace",
     ]);
 
@@ -2332,7 +2230,7 @@ describe("removal is reported by what holds the annotation now", () => {
         const selection = $createRangeSelection();
         selection.anchor.set(text.getKey(), start, "text");
         selection.focus.set(text.getKey(), start + name.length, "text");
-        $wrapSelectionInTypedMarkNode(selection, "external-test", "D", undefined, onRemove);
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "D", undefined, onRemove);
       });
       await Promise.resolve();
       await Promise.resolve();
@@ -2342,11 +2240,11 @@ describe("removal is reported by what holds the annotation now", () => {
     // either way.
     settleByBlurAndCommit(mounted);
 
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "D"))).toEqual(
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "D"))).toEqual(
       [],
     );
     expect(displayAnnotated(mounted.lexical)).toEqual({});
-    expect(onRemove.mock.calls).toEqual([["external-test", "D", "destroyed", name]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "D", "destroyed", name]]);
   });
 
   it("reports destroyed once when one delete takes a mark an undo brought back and its carrier", async () => {
@@ -2373,7 +2271,7 @@ describe("removal is reported by what holds the annotation now", () => {
     });
     settleByBlurAndCommit(mounted);
     await act(async () => mounted.lexical.dispatchCommand(UNDO_COMMAND, undefined));
-    expect(mounted.lexical.getEditorState().read(() => $markTexts("external-test", "X"))).toEqual([
+    expect(mounted.lexical.getEditorState().read(() => $markTexts(TEST_MARK_TYPE, "X"))).toEqual([
       "nd ",
     ]);
     expect(displayAnnotated(mounted.lexical).X).toHaveLength(1);
