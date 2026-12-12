@@ -99,7 +99,6 @@ import {
   $syncAndPendDisplayRun,
   AttributeRunNode,
   ANNOTATION_CHANGE_TAG,
-  ANNOTATION_MARKS_TAG,
   ChapterNode,
   CharNode,
   APP_PLACED_CARET_COMMAND,
@@ -266,9 +265,6 @@ export const SUSPENSION_LIFT_DELAY_MS = 1000;
  */
 export const IDLE_SETTLE_DELAY_MS = 1000;
 
-/** The tags of an update that means only to set or clear annotations. */
-const ANNOTATION_TAGS = [ANNOTATION_CHANGE_TAG, ANNOTATION_MARKS_TAG];
-
 /**
  * What the engine's passes found about the updates that started from each committed state: for
  * every top-level block a pass compared, its text in that state, and whether any compared block's
@@ -316,10 +312,7 @@ function $blockBytesChanged(editor: LexicalEditor, node: LexicalNode): boolean {
  * block ({@link $blockBytesChanged}), so a commit no pass flagged changed no byte.
  */
 function isAnnotationOnly(tags: ReadonlySet<string>, previous: EditorState): boolean {
-  return (
-    ANNOTATION_TAGS.some((tag) => tags.has(tag)) &&
-    !blockCheckByPreviousState.get(previous)?.changed
-  );
+  return tags.has(ANNOTATION_CHANGE_TAG) && !blockCheckByPreviousState.get(previous)?.changed;
 }
 
 /**
@@ -332,7 +325,7 @@ function isAnnotationOnly(tags: ReadonlySet<string>, previous: EditorState): boo
  */
 function $skipsEnginePass(editor: LexicalEditor, node: LexicalNode): boolean {
   if (editor.isComposing()) return true;
-  if (!ANNOTATION_TAGS.some((tag) => $hasUpdateTag(tag))) return false;
+  if (!$hasUpdateTag(ANNOTATION_CHANGE_TAG)) return false;
   return !$blockBytesChanged(editor, node);
 }
 

@@ -1083,10 +1083,9 @@ export function serializedRunWrapperChildren(
  * Its one classification asymmetry with `$appendSignature` is unreachable rather than deliberate:
  * the live side treats a `TypedMarkNode` TRANSPARENTLY (an annotation is a host overlay, not
  * document content) while this side has no mark branch and would tag one in its generic element
- * branch below — but a mark contributes no bytes to the fragment a rebuild is tokenized from, so
- * the rebuilt side never carries the comment-milestone bytes a serialized mark is built out of
- * (`replaceMilestonesWithMarkRecurse`, usj-editor.adaptor.ts). Were one ever to reach here, the
- * comparison would come out UNEQUAL, which splices rather than mistakenly refuses.
+ * branch below — but a mark contributes no bytes to the fragment a rebuild is tokenized from, and
+ * the load adaptor never builds one, so a serialized state holds none. Were one ever to reach here,
+ * the comparison would come out UNEQUAL, which splices rather than mistakenly refuses.
  */
 export function serializedSignatureOf(
   nodes: SerializedLexicalNode[],
@@ -2492,9 +2491,8 @@ function $restoreMarkByteRanges(
   // Carrying a mark must leave the document selection exactly as it found it — the caller owns the
   // caret policy and applies it right after ($restoreSelectionAtOffset, which deliberately does
   // NOTHING when the caret was parked outside the scope being rebuilt, and so cannot undo anything
-  // done here). `$wrapSelectionInTypedMarkNode` collapses the selection onto the mark it built for
-  // the comment type, and a split text node moves any point that sat in it, so snapshot the
-  // selection and put it back. A null snapshot is restored as null: a settle after blur must not
+  // done here). A split text node moves any point that sat in it, so snapshot the selection and put
+  // it back. A null snapshot is restored as null: a settle after blur must not
   // resurrect a selection.
   const selectionBefore = $getSelection()?.clone() ?? null;
   for (const range of ranges) {

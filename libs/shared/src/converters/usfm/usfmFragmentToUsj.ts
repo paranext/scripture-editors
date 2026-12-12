@@ -9,10 +9,9 @@
  *
  * Markers the effective stylesheet does NOT know (`kind === undefined`) fall
  * back to name-pattern heuristics — `NoteNode.isValidMarker`, and for
- * milestones only the stylesheet-family names (`\qt#-s/-e`, `\ts-s/-e`, plus
- * the `zmsc-*` comment markers; see `isMilestoneHeuristicName`) — and
- * failing those, resolve by context exactly like PT9's
- * `UsfmParser.DetermineUnknownTokenType`: PARAGRAPH in body text, CHARACTER
+ * milestones only the stylesheet-family names (`\qt#-s/-e`, `\ts-s/-e`; see
+ * `isMilestoneHeuristicName`) — and failing those, resolve by context
+ * exactly like PT9's `UsfmParser.DetermineUnknownTokenType`: PARAGRAPH in body text, CHARACTER
  * inside a note (`options.isNoteContext`), except `esb`/`esbe`, which PT9
  * always treats as paragraphs (`UsfmToken.cs:405-421`). An unmatched closer
  * (known or unknown marker, no open frame to close) becomes a
@@ -49,7 +48,6 @@
  */
 
 import { NBSP, PARA_MARKER_DEFAULT, ZWSP } from "../../nodes/usj/node-constants.js";
-import { isMilestoneCommentMarker } from "../../nodes/usj/MilestoneNode.js";
 import { NoteNode } from "../../nodes/usj/NoteNode.js";
 import getMarker from "../../utils/usfm/getMarker.js";
 import { MarkerLookup } from "../../utils/usfm/styleInfo.js";
@@ -371,19 +369,18 @@ const STYLESHEET_MILESTONE_NAME_REGEX = /^(?:qt[1-5]?|ts)-[se]$/;
 
 /**
  * Milestone-name heuristic for markers ABSENT from the effective stylesheet: only names the
- * Paratext stylesheet family actually declares as milestones, plus the editor's own annotation
- * comment markers — so the heuristic predicts what ParatextData's stylesheet-driven parse
- * produces for the same bytes. Deliberately EXCLUDED: bare `ts`, `t-s`, `t-e` — syntactically
- * valid milestones, but no stylesheet declares them, so ParatextData parses them as unknown
- * markers (paragraph in body text) and any milestone produced here would flip to that shape on
- * the next chapter read. Also excluded: `MilestoneNode.isValidMarker`'s generic `z`-prefix
- * wildcard, which would classify any custom.sty-style marker (e.g. `\zfoo`) as a milestone and
- * keep unknown-marker resolution (`DetermineUnknownTokenType`) from ever seeing it. A project
- * that declares any of these in custom.sty gets them classified stylesheet-first with no code
- * change.
+ * Paratext stylesheet family actually declares as milestones — so the heuristic predicts what
+ * ParatextData's stylesheet-driven parse produces for the same bytes. Deliberately EXCLUDED: bare
+ * `ts`, `t-s`, `t-e` — syntactically valid milestones, but no stylesheet declares them, so
+ * ParatextData parses them as unknown markers (paragraph in body text) and any milestone produced
+ * here would flip to that shape on the next chapter read. Also excluded:
+ * `MilestoneNode.isValidMarker`'s generic `z`-prefix wildcard, which would classify any
+ * custom.sty-style marker (e.g. `\zfoo`) as a milestone and keep unknown-marker resolution
+ * (`DetermineUnknownTokenType`) from ever seeing it. A project that declares any of these in
+ * custom.sty gets them classified stylesheet-first with no code change.
  */
 export function isMilestoneHeuristicName(name: string): boolean {
-  return STYLESHEET_MILESTONE_NAME_REGEX.test(name) || isMilestoneCommentMarker(name);
+  return STYLESHEET_MILESTONE_NAME_REGEX.test(name);
 }
 
 /** PT9 `GetNextWord`: skip leading whitespace, take up to whitespace or `\` — or a placeholder,
@@ -801,7 +798,7 @@ function parseAttributeText(
 
 /**
  * Default attribute for stylesheet-family milestone names (USFM 3.0): quotation starts take
- * `who`, every `-e` end takes `eid`, and other starts (`\ts-s`, comment markers) take `sid`.
+ * `who`, every `-e` end takes `eid`, and other starts (`\ts-s`) take `sid`.
  */
 export function milestoneDefaultAttribute(name: string): string {
   if (name.endsWith("-e")) return "eid";

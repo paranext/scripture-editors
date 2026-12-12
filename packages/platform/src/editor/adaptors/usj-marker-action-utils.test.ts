@@ -1,3 +1,4 @@
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 // Reaching inside only for tests.
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import {
@@ -62,7 +63,6 @@ import {
   CharNode,
   charIdState,
   closingMarkerText,
-  COMMENT_MARK_TYPE,
   EMPTY_CHAR_PLACEHOLDER_TEXT,
   getEditableCallerText,
   NBSP,
@@ -2873,11 +2873,11 @@ describe("USJ Marker Action Utils", () => {
             $createImmutableVerseNode("1"),
             before,
             $createTypedMarkNode(
-              { [COMMENT_MARK_TYPE]: ["c1"] },
-              { [COMMENT_MARK_TYPE]: { c1: onClick } },
+              { [TEST_MARK_TYPE]: ["c1"] },
+              { [TEST_MARK_TYPE]: { c1: onClick } },
               undefined,
-              { [COMMENT_MARK_TYPE]: { c1: onMouseEnter } },
-              { [COMMENT_MARK_TYPE]: { c1: onMouseLeave } },
+              { [TEST_MARK_TYPE]: { c1: onMouseEnter } },
+              { [TEST_MARK_TYPE]: { c1: onMouseLeave } },
             ).append(markedText),
           ),
         );
@@ -2906,9 +2906,9 @@ describe("USJ Marker Action Utils", () => {
         walk($getRoot());
         const rest = marks.find((mark) => mark.getTextContent() === " God");
         if (!rest) throw new Error("Expected the split-off part of the mark");
-        expect(rest.getTypedOnClicks()[COMMENT_MARK_TYPE]?.c1).toBe(onClick);
-        expect(rest.getTypedOnMouseEnters()[COMMENT_MARK_TYPE]?.c1).toBe(onMouseEnter);
-        expect(rest.getTypedOnMouseLeaves()[COMMENT_MARK_TYPE]?.c1).toBe(onMouseLeave);
+        expect(rest.getTypedOnClicks()[TEST_MARK_TYPE]?.c1).toBe(onClick);
+        expect(rest.getTypedOnMouseEnters()[TEST_MARK_TYPE]?.c1).toBe(onMouseEnter);
+        expect(rest.getTypedOnMouseLeaves()[TEST_MARK_TYPE]?.c1).toBe(onMouseLeave);
       });
     });
   });

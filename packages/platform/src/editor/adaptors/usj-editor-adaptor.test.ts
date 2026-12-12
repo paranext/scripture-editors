@@ -12,7 +12,6 @@ import {
   editorStateGen1v1ImpliedPara,
   editorStateGen1v1ImpliedParaEmpty,
   editorStateGen1v1Nonstandard,
-  editorStateMarks,
   editorStateWithUnknownItems,
   NOTE_CALLER_INDEX,
   NOTE_INDEX,
@@ -22,7 +21,6 @@ import {
   usjGen1v1ImpliedPara,
   usjGen1v1ImpliedParaEmpty,
   usjGen1v1Nonstandard,
-  usjMarks,
   usjWithUnknownItems,
   VERSE_PARA_INDEX,
 } from "../../../../utilities/src/converters/usj/converter-test.data";
@@ -728,25 +726,6 @@ describe("USJ Editor Adaptor", () => {
     noteCaller.caller = HIDDEN_NOTE_CALLER;
     removeNoteCallerOnClick(serializedEditorState);
     expect(serializedEditorState).toEqual(editorStateCallerUpdated);
-  });
-
-  it("should convert from USJ with Marks to Lexical editor state JSON", () => {
-    const serializedEditorState = serializeEditorState(usjMarks);
-
-    expect(serializedEditorState).toEqual(editorStateMarks);
-  });
-
-  it("should call `addMissingComments` if it's set", () => {
-    const mockAddMissingComments = vi.fn();
-    const nodeOptions = { addMissingComments: mockAddMissingComments };
-    initialize(nodeOptions, console);
-
-    const serializedEditorState = serializeEditorState(usjMarks);
-
-    expect(serializedEditorState).toEqual(editorStateMarks);
-    expect(mockAddMissingComments.mock.calls).toHaveLength(1); // called once
-    // Called with `sid` array argument from `usjMarks`.
-    expect(mockAddMissingComments.mock.calls[0][0]).toEqual(["1", "1", "2", "1", "2", "1", "2"]);
   });
 
   it("should convert from USJ with unknown items to Lexical editor state JSON", () => {

@@ -19,14 +19,12 @@ import type {
   SerializedElementNode,
   SerializedLexicalNode,
   Spread,
-  TextNode,
 } from "lexical";
 import {
   $applyNodeReplacement,
   $getEditor,
   $getNodeByKey,
   $isRangeSelection,
-  $isTextNode,
   ElementNode,
 } from "lexical";
 
@@ -133,10 +131,6 @@ export type SerializedTypedMarkNode = Spread<
   SerializedElementNode
 >;
 
-/** Reserved mark type for CommentPlugin. */
-export const COMMENT_MARK_TYPE = "internal-comment";
-
-const reservedTypes = [COMMENT_MARK_TYPE];
 const NO_IDS: TypedIDs = Object.freeze({});
 const NO_ON_CLICKS: TypedOnClicks = Object.freeze({});
 const NO_ON_REMOVES: TypedOnRemoves = Object.freeze({});
@@ -314,10 +308,6 @@ export class TypedMarkNode extends ElementNode {
       __typedOnMouseLeaves,
       node.__key,
     );
-  }
-
-  static isReservedType(type: string): boolean {
-    return reservedTypes.includes(type);
   }
 
   static override importDOM(): null {
@@ -1448,8 +1438,8 @@ export function typedMarkEdgeClassName(
  * Gets the external typed mark type.
  *
  * @remarks
- * This is used to ensure unique identification of external typed marks. Along with reserved types
- * prefaced with 'internal-' for internal typed marks @see {@link COMMENT_MARK_TYPE}.
+ * The prefix is part of the CSS class an annotation's elements carry
+ * (`editor-typed-mark-external-<type>`), which hosts style annotations by.
  */
 export function externalTypedMarkType(type: string): string {
   return `external-${type}`;
@@ -1513,22 +1503,6 @@ export function $unwrapTypedMarkNode(node: TypedMarkNode): void {
     target = child;
   }
   node.remove();
-}
-
-export function $getMarkIDs(node: TextNode, type: string, offset: number): string[] | undefined {
-  let currentNode: LexicalNode | null = node;
-  while (currentNode !== null) {
-    if ($isTypedMarkNode(currentNode)) {
-      return currentNode.getTypedIDs()[type];
-    } else if ($isTextNode(currentNode) && offset === currentNode.getTextContentSize()) {
-      const nextSibling = currentNode.getNextSibling();
-      if ($isTypedMarkNode(nextSibling)) {
-        return nextSibling.getTypedIDs()[type];
-      }
-    }
-    currentNode = currentNode.getParent();
-  }
-  return undefined;
 }
 
 // #endregion

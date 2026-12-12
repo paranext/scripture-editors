@@ -31,14 +31,6 @@ npm install @eten-tech-foundation/platform-editor
 > [!NOTE]
 > This is an [uncontrolled React component](https://react.dev/learn/sharing-state-between-components#controlled-and-uncontrolled-components).
 
-> [!NOTE]
->
-> - Use the `<Editorial />` component for an editor without commenting features.
-> - Use the `<Marginal />` component (DEPRECATED) for an editor with comments (comments appear in the margin).
-
-> [!IMPORTANT]
-> `<Marginal />` is deprecated and will be removed in a future release.
-
 ```ts
 import { EditorOptions, Editorial, EditorRef, usxStringToUsj, UsjNodeOptions } from "@eten-tech-foundation/platform-editor";
 import { BookChapterControl } from "platform-bible-react";
@@ -75,7 +67,7 @@ export default function App() {
   const editorialRef = useRef<EditorRef | null>(null);
   const [scrRef, setScrRef] = useState(defaultScrRef);
 
-  const handleUsjChange = useCallback((usj: Usj, comments: Comments | undefined) => console.log({ usj, comments }), []);
+  const handleUsjChange = useCallback((usj: Usj) => console.log({ usj }), []);
 
   // Simulate USJ updating after the editor is loaded.
   useEffect(() => {
@@ -123,9 +115,6 @@ export default function App() {
 - Cut, copy, paste, paste as plain text - context menu and keyboard shortcuts. In Standard view (markers are editable text), paste as plain text converts USFM on the clipboard to prose: a note's words go inline, and markers and verse numbers leave no text.
 - Format block type - change `<para>` markers. The current implementation is a proof-of-concept and doesn't have all the markers available yet.
 - Insert markers - type '\\' (backslash - configurable to another key) for a marker menu. If text is selected first the marker will apply to the selection if possible, e.g. use '\\wj' to "red-letter" selected text.
-- Add comments to selected text, reply in comment threads, delete comments and threads (deprecated).
-  - To enable comments use the `<Marginal />` editor component (comments appear in the margin).
-  - To use the editor without comments use the `<Editorial />` component.
 - Add and remove different types of annotations. Style the different annotations types with CSS, e.g. style a spelling annotation with a red squiggly underline.
 - Get and set the cursor location or selection range.
 - Specify `textDirection` as `"ltr"`, `"rtl"`, or `"auto"` (`"auto"` is unlikely to be useful for minority languages).
@@ -150,20 +139,11 @@ For **icon assets** for the editor referenced in `editor.css` (the license file 
 
 - [/packages/platform/assets](/packages/platform/assets)
 
-If using the **commenting features** in the `<Marginal />` component:
-
-- [/packages/platform/src/marginal/comments/ui/Button.css](/packages/platform/src/marginal/comments/ui/Button.css)
-- [/packages/platform/src/marginal/comments/ui/ContentEditable.css](/packages/platform/src/marginal/comments/ui/ContentEditable.css)
-- [/packages/platform/src/marginal/comments/ui/Modal.css](/packages/platform/src/marginal/comments/ui/Modal.css)
-- [/packages/platform/src/marginal/comments/ui/Placeholder.css](/packages/platform/src/marginal/comments/ui/Placeholder.css)
-- [/packages/platform/src/marginal/comments/comment-editor.theme.css](/packages/platform/src/marginal/comments/comment-editor.theme.css)
-- [/packages/platform/src/marginal/comments/CommentPlugin.css](/packages/platform/src/marginal/comments/CommentPlugin.css)
-
 ### Annotation Styles
 
 Annotations are added with a specific `type` via the editor's reference API (see [Editorial Ref](#editorial-ref)). This `type` can then be used to apply custom CSS styles (e.g., a green squiggly underline for a _"grammar"_ type annotation). The CSS classname for an annotation takes the form of `.${annotationPrefix}-external-${type}`, where `type` is the string you pass to the `setAnnotation()` method and `annotationPrefix` is set by `config.theme.typedMark` (defaults to _"editor-typed-mark"_). If annotations overlap with each other an additional CSS classname is added where `annotationPrefix` is set by `config.theme.typedMarkOverlap` (defaults to _"editor-typed-markOverlap"_).
 
-For example, if an annotation of type _"grammar"_ is overlapping it will have both CSS classnames `editor-typed-mark-external-grammar` and `editor-typed-markOverlap-external-grammar`. If it's not overlapping it still has the first classname. Annotations and comments are the same when considering if it's overlapping.
+For example, if an annotation of type _"grammar"_ is overlapping it will have both CSS classnames `editor-typed-mark-external-grammar` and `editor-typed-markOverlap-external-grammar`. If it's not overlapping it still has the first classname.
 
 An annotation can paint several elements — a verse number and the text after it, text on both sides
 of a char span's edge, a run across paragraphs — so a box style on its class (a border, a radius,
@@ -212,10 +192,6 @@ collaborator renumbering a verse) and is dropped, with `onRemove` reporting `"de
 of them is left; a change only in how the same bytes are drawn (a note caller while its note is
 collapsed) keeps it.
 
-### Comment Styles
-
-These follow a similar patter to [Annotation Styles](#annotation-styles). If a comment is overlapping it will have both CSS classnames `editor-typed-mark-internal-comment` and `editor-typed-markOverlap-internal-comment`. If it's not overlapping it still has the first classname. Annotations and comments are the same when considering if it's overlapping.
-
 ## `<Editorial />` API
 
 ### Editorial Properties
@@ -240,8 +216,8 @@ Programmatic control over the editor. Self-evident methods (`focus`, `undo`, `re
 
 | Method                               | Note                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getSelection` / `setSelection`      | Uses json-path; assumes no comment Milestone nodes in the USJ                                                                                                                                                                                                                                                                                                                                                                                       |
-| `setAnnotation` / `removeAnnotation` | Ephemeral — not persisted; same json-path caveat                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `getSelection` / `setSelection`      | Uses json-path                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `setAnnotation` / `removeAnnotation` | Ephemeral — not persisted; uses json-path                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `applyUpdate` / `replaceEmbedUpdate` | EXPERIMENTAL: real-time collaborative editing                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `insertMarker`                       | Replicates marker menu; throws if readonly, `scrRef` not provided, or marker is unsupported                                                                                                                                                                                                                                                                                                                                                         |
 | `removeCharacterMarker`              | Removes a character marker, keeping its text. Returns `false` and changes nothing when no marker matches, the selection is in a note, or removal can't be confined to the selection; throws if readonly or marker is unsupported                                                                                                                                                                                                                    |
@@ -276,39 +252,6 @@ Set in `EditorOptions.nodes`. Self-evident options are omitted — see the full 
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `noteCallers`       | Defaults to `["a"…"z"]`; override for vernacular scripts                                                                      |
 | `noteCallerOnClick` | Callback receives `getCaller`/`setCaller`; use `GENERATOR_NOTE_CALLER` / `HIDDEN_NOTE_CALLER` constants to toggle caller type |
-
-> Full API reference: [platform-editor.api.md](etc/platform-editor.api.md)
-
-## `<Marginal />` API (DEPRECATED)
-
-These are the same as Editorial except where noted below. See [Editorial API](#editorial--api).
-
-## Marginal deprecation and migration
-
-`<Marginal />` is in maintenance mode. The component continues to ship for backwards compatibility, but it will be removed in a future release. Prefer `<Editorial />` or an alternative commenting
-workflow if you can.
-
-If you must continue using `<Marginal />`, watch release notes for the removal timeline and plan a migration away from the margin-based commenting experience.
-
-### Marginal Properties
-
-Inherits all [Editorial Properties](#editorial-properties). Non-obvious additions:
-
-| Prop                       | Note                                                                |
-| -------------------------- | ------------------------------------------------------------------- |
-| `onCommentChange`          | Fires when comments change independently of USJ                     |
-| `onUsjChange`              | Re-declared: adds `comments: Comments \| undefined` as 2nd argument |
-| `showCommentsContainerRef` | Overrides where the "show comments" button renders                  |
-
-> Full API reference: [platform-editor.api.md](etc/platform-editor.api.md)
-
-### Marginal Ref
-
-Inherits all [Editorial Ref](#editorial-ref) methods. Non-obvious additions:
-
-| Method        | Note                                                |
-| ------------- | --------------------------------------------------- |
-| `setComments` | Programmatically load comments without a USJ change |
 
 > Full API reference: [platform-editor.api.md](etc/platform-editor.api.md)
 

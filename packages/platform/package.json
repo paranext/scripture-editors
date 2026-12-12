@@ -39,13 +39,7 @@
   },
   "peerDependencies": {
     "react": ">=18.3.1",
-    "react-dom": ">=18.3.1",
-    "yjs": ">=13.5.22"
-  },
-  "peerDependenciesMeta": {
-    "yjs": {
-      "optional": true
-    }
+    "react-dom": ">=18.3.1"
   },
   "dependencies": {
     "@eten-tech-foundation/scripture-utilities": "workspace:~",
@@ -54,9 +48,7 @@
     "@lexical/html": "^0.43.0",
     "@lexical/react": "^0.43.0",
     "@lexical/selection": "^0.43.0",
-    "@lexical/text": "^0.43.0",
     "@lexical/utils": "^0.43.0",
-    "@lexical/yjs": "^0.43.0",
     "@sillsdev/scripture": "^2.1.0",
     "fast-equals": "^5.4.0",
     "lexical": "^0.43.0",
@@ -69,8 +61,7 @@
     "react-dom": "^18.3.1",
     "shared": "workspace:~",
     "shared-react": "workspace:~",
-    "test-data": "workspace:~",
-    "yjs": "^13.6.30"
+    "test-data": "workspace:~"
   },
   "publishConfig": {
     "access": "public",

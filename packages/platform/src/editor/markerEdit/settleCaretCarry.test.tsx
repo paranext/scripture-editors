@@ -1,6 +1,6 @@
 /**
  * The Tier-2 settle re-tokenizes a scope's bytes and splices fresh nodes in place, so the caret and
- * every comment mark inside the scope have to be carried from the live bytes to the settled ones.
+ * every annotation mark inside the scope have to be carried from the live bytes to the settled ones.
  * Where the settle spells bytes differently from how they were typed — an attribute section it
  * re-spells (`|lemma="grace"` settles to the bare default `|grace`), or a typed note literal it
  * turns into one note — a raw byte count lands past the difference by its length. These rows pin
@@ -9,6 +9,7 @@
  *
  * Standard view only — the marker-edit engine that settles a scope runs in no other view.
  */
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 import { mountStandardViewEditor } from "../settledGetUsj.test-helpers";
 import {
   contentPath,
@@ -41,7 +42,6 @@ import {
   $isParaNode,
   $isTypedMarkNode,
   $wrapSelectionInTypedMarkNode,
-  COMMENT_MARK_TYPE,
   getPendedDisplayOwners,
   NBSP,
   textTypeState,
@@ -89,57 +89,38 @@ async function idleSettle(): Promise<void> {
   });
 }
 
-/** Wrap a comment mark over `word`, which must sit in one text node — the shape `CommentPlugin`
- * creates. */
-function $commentOver(word: string, id: string): void {
+/** Wrap an annotation mark over `word`, which must sit in one text node. */
+function $markOver(word: string, id: string): void {
   const text = $textContaining(word);
   const start = text.getTextContent().indexOf(word);
   const selection = $createRangeSelection();
   selection.anchor.set(text.getKey(), start, "text");
   selection.focus.set(text.getKey(), start + word.length, "text");
-  $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, id);
+  $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, id);
 }
 
-/** Comment marks over "In", "of" and "God". */
-async function commentOnThreeWords(lexical: LexicalEditor): Promise<void> {
+/** Annotation marks over "In", "of" and "God". */
+async function markThreeWords(lexical: LexicalEditor): Promise<void> {
   await inOneUpdate(lexical, () => {
-    $commentOver("In", "c1");
-    $commentOver("of", "c2");
-    $commentOver("God", "c3");
+    $markOver("In", "c1");
+    $markOver("of", "c2");
+    $markOver("God", "c3");
   });
 }
 
-/** What each comment mark in the live tree wraps, by id. */
-function liveComments(lexical: LexicalEditor): { [id: string]: string } {
+/** What each annotation mark in the live tree wraps, by id. */
+function liveMarks(lexical: LexicalEditor): { [id: string]: string } {
   return lexical.getEditorState().read(() => {
     const out: { [id: string]: string } = {};
     const walk = (node: LexicalNode): void => {
       if ($isTypedMarkNode(node))
-        for (const id of node.getTypedIDs()[COMMENT_MARK_TYPE] ?? [])
+        for (const id of node.getTypedIDs()[TEST_MARK_TYPE] ?? [])
           out[id] = (out[id] ?? "") + node.getTextContent();
       else if ($isElementNode(node)) node.getChildren().forEach(walk);
     };
     walk($getRoot());
     return out;
   });
-}
-
-/** What each comment milestone pair in a settled paragraph wraps, by id — `getUsj()` writes a
- * comment mark as a `zmsc-s`/`zmsc-e` milestone pair. */
-function settledComments(para: MarkerContent | undefined): { [id: string]: string } {
-  const out: { [id: string]: string } = {};
-  const open = new Set<string>();
-  const walk = (item: MarkerContent): void => {
-    if (typeof item === "string") {
-      open.forEach((id) => (out[id] = (out[id] ?? "") + item));
-      return;
-    }
-    if (item.marker === "zmsc-s" && typeof item.sid === "string") open.add(item.sid);
-    else if (item.marker === "zmsc-e" && typeof item.eid === "string") open.delete(item.eid);
-    else item.content?.forEach(walk);
-  };
-  walk(para ?? "");
-  return out;
 }
 
 /** Whether the caret's node is `node` or inside it. */
@@ -231,14 +212,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("comment marks carried across a typed attribute the settle re-spells", () => {
-  it("cover the same words in the settled read and after the settle", async () => {
+describe("annotation marks carried across a typed attribute the settle re-spells", () => {
+  it("cover the same words after the settle", async () => {
     const mounted = await mountStandardViewEditor(graceUsj());
-    await commentOnThreeWords(mounted.lexical);
+    await markThreeWords(mounted.lexical);
     await appendToWord(mounted.lexical, TYPED_ATTRIBUTE);
 
     const expected = { c1: "In", c2: "of", c3: "God" };
-    expect(settledComments(settledPara(mounted))).toEqual(expected);
 
     // Moving the caret to the paragraph's start departs the span it was typed in.
     await inOneUpdate(mounted.lexical, () => $textContaining("In").select(0, 0));
@@ -248,7 +228,7 @@ describe("comment marks carried across a typed attribute the settle re-spells", 
       lemma: "grace",
       content: ["grace"],
     });
-    expect(liveComments(mounted.lexical)).toEqual(expected);
+    expect(liveMarks(mounted.lexical)).toEqual(expected);
   });
 });
 
@@ -286,9 +266,9 @@ describe("an attribute the settle moves behind a repeated name", () => {
     act(() => mounted.ref.current?.commitPendingMarkerEdits());
   }
 
-  it("keeps the caret on the moved value's byte, and every comment on its word", async () => {
+  it("keeps the caret on the moved value's byte, and every annotation on its word", async () => {
     const mounted = await mountStandardViewEditor(graceUsj());
-    await commentOnThreeWords(mounted.lexical);
+    await markThreeWords(mounted.lexical);
     await appendToWord(mounted.lexical, REORDERED, '85" lemma="b"'.length);
     expect(caretText(mounted.lexical)).toContain(`strong="G54${CARET}85" lemma="b"`);
 
@@ -297,17 +277,17 @@ describe("an attribute the settle moves behind a repeated name", () => {
     expect(getPendedDisplayOwners(mounted.lexical)?.size ?? 0).toBe(0);
     expect(settledWord(mounted)).toMatchObject({ lemma: "b", strong: "G5485" });
     expect(caretText(mounted.lexical)).toContain(`|lemma="b" strong="G54${CARET}85"\\w*`);
-    expect(liveComments(mounted.lexical)).toEqual({ c1: "In", c2: "of", c3: "God" });
+    expect(liveMarks(mounted.lexical)).toEqual({ c1: "In", c2: "of", c3: "God" });
   });
 
-  it("carries a comment over the moved value onto its settled bytes, and keeps the caret", async () => {
-    // The value survives the settle — moved behind the repeated name, but kept — so the comment
+  it("carries an annotation over the moved value onto its settled bytes, and keeps the caret", async () => {
+    // The value survives the settle — moved behind the repeated name, but kept — so the annotation
     // is carried onto the settled attribute run, which holds it as a display-byte annotation.
     const mounted = await mountStandardViewEditor(graceUsj());
     await inOneUpdate(mounted.lexical, () => {
       const word = $textContaining("grace");
       word.setTextContent(`${word.getTextContent()}${REORDERED}`);
-      $commentOver("G5485", "c1");
+      $markOver("G5485", "c1");
       $textContaining("G5485").select(3, 3);
     });
     commit(mounted);
@@ -332,7 +312,7 @@ describe("a caret held in an attribute run whose section is deleted", () => {
 
   it("stays on the value byte it was on, and the marks stay put", async () => {
     const mounted = await mountStandardViewEditor(graceUsj({ lemma: "grace", strong: "G5485" }));
-    await commentOnThreeWords(mounted.lexical);
+    await markThreeWords(mounted.lexical);
     // Delete ` strong="G5485"`, leaving the caret in the value the run keeps.
     await inOneUpdate(mounted.lexical, () => {
       const run = $attributeRun();
@@ -353,7 +333,7 @@ describe("a caret held in an attribute run whose section is deleted", () => {
       content: ["grace"],
     });
     expect(caretText(mounted.lexical)).toContain(`|gr${CARET}ace\\w*`);
-    expect(liveComments(mounted.lexical)).toEqual({ c1: "In", c2: "of", c3: "God" });
+    expect(liveMarks(mounted.lexical)).toEqual({ c1: "In", c2: "of", c3: "God" });
   });
 });
 
@@ -413,8 +393,8 @@ describe("a caret inside a note the settle carries across whole", () => {
   });
 });
 
-describe('a comment mark over the `|lemma="` of a typed attribute section', () => {
-  /** Type `|lemma="grace"` after the span's word, wrap a comment mark over its `|lemma="`, and
+describe('an annotation mark over the `|lemma="` of a typed attribute section', () => {
+  /** Type `|lemma="grace"` after the span's word, wrap an annotation mark over its `|lemma="`, and
    * put the caret where `placeCaret` puts it. */
   async function markOverAttributeName(placeCaret: () => void): Promise<Mounted> {
     const mounted = await mountStandardViewEditor(graceUsj());
@@ -425,7 +405,7 @@ describe('a comment mark over the `|lemma="` of a typed attribute section', () =
       const selection = $createRangeSelection();
       selection.anchor.set(text.getKey(), start, "text");
       selection.focus.set(text.getKey(), start + '|lemma="'.length, "text");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+      $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
       placeCaret();
     });
     return mounted;
@@ -445,7 +425,7 @@ describe('a comment mark over the `|lemma="` of a typed attribute section', () =
     expect(settledWord(mounted)).toEqual(settledGrace);
     expect(liveParaText(mounted.lexical)).toBe("\\p In the \\w grace|grace\\w* of God made");
     expect(caretText(mounted.lexical)).toContain(`|grace${CARET}\\w*`);
-    expect(liveComments(mounted.lexical)).toEqual({});
+    expect(liveMarks(mounted.lexical)).toEqual({});
     expect(displayAnnotated(mounted.lexical)).toEqual({ c1: ["|"] });
   });
 
@@ -457,7 +437,7 @@ describe('a comment mark over the `|lemma="` of a typed attribute section', () =
 
     expect(settledWord(mounted)).toEqual(settledGrace);
     expect(liveParaText(mounted.lexical)).toBe("\\p In the \\w grace|grace\\w* of God made");
-    expect(liveComments(mounted.lexical)).toEqual({});
+    expect(liveMarks(mounted.lexical)).toEqual({});
     expect(displayAnnotated(mounted.lexical)).toEqual({ c1: ["|"] });
   });
 
@@ -470,7 +450,7 @@ describe('a comment mark over the `|lemma="` of a typed attribute section', () =
       const selection = $createRangeSelection();
       selection.anchor.set(text.getKey(), content.indexOf("ace|"), "text");
       selection.focus.set(text.getKey(), content.indexOf("lemma"), "text");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+      $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
       $textContaining("depart here").select(1, 1);
     });
 
@@ -478,16 +458,16 @@ describe('a comment mark over the `|lemma="` of a typed attribute section', () =
 
     expect(settledWord(mounted)).toMatchObject({ lemma: "grace" });
     expect(liveParaText(mounted.lexical)).toBe("\\p In the \\w grace|grace\\w* of God made");
-    expect(liveComments(mounted.lexical)).toEqual({ c1: "ace" });
+    expect(liveMarks(mounted.lexical)).toEqual({ c1: "ace" });
     expect(displayAnnotated(mounted.lexical)).toEqual({ c1: ["|"] });
   });
 });
 
 describe("an annotation mark wrapped over an attribute display run", () => {
-  it("covers only the content when a comment is made across the run", async () => {
+  it("covers only the content when an annotation is made across the run", async () => {
     const mounted = await mountStandardViewEditor(graceUsj({ lemma: "grace" }));
-    // The shape `CommentPlugin` makes from a selection that runs from the word into the span's
-    // attribute run: `gr[ace|gr]ace`.
+    // An annotation over a selection that runs from the word into the span's attribute run:
+    // `gr[ace|gr]ace`.
     await inOneUpdate(mounted.lexical, () => {
       const word = $textContaining("grace");
       const run = $getRoot()
@@ -497,12 +477,12 @@ describe("an annotation mark wrapped over an attribute display run", () => {
       const selection = $createRangeSelection();
       selection.anchor.set(word.getKey(), word.getTextContent().indexOf("ace"), "text");
       selection.focus.set(run.getKey(), run.getTextContent().indexOf("|") + "|gr".length, "text");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+      $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
     });
 
     expect(settledWord(mounted)).toMatchObject({ lemma: "grace" });
     expect(liveParaText(mounted.lexical)).toBe("\\p In the \\w grace|grace\\w* of God made");
-    expect(liveComments(mounted.lexical)).toEqual({ c1: "ace" });
+    expect(liveMarks(mounted.lexical)).toEqual({ c1: "ace" });
     expect(displayAnnotated(mounted.lexical)).toEqual({ c1: ["|gr"] });
   });
 
@@ -651,7 +631,7 @@ describe("an element-point caret in a paragraph whose literal settles", () => {
 });
 
 describe("an annotation on attribute bytes carried through a re-spelling settle", () => {
-  it("lands a comment over a typed value on the settled value", async () => {
+  it("lands an annotation over a typed value on the settled value", async () => {
     const mounted = await mountStandardViewEditor(graceUsj());
     await appendToWord(mounted.lexical, TYPED_ATTRIBUTE);
     await inOneUpdate(mounted.lexical, () => {
@@ -660,7 +640,7 @@ describe("an annotation on attribute bytes carried through a re-spelling settle"
       const selection = $createRangeSelection();
       selection.anchor.set(text.getKey(), value, "text");
       selection.focus.set(text.getKey(), value + "grace".length, "text");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+      $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
       $textContaining("depart here").select(1, 1);
     });
 
@@ -672,7 +652,7 @@ describe("an annotation on attribute bytes carried through a re-spelling settle"
     expect(displayAnnotated(mounted.lexical)).toEqual({ c1: ["grace"] });
   });
 
-  it("keeps the kept bytes of a comment over kept and discarded ones", async () => {
+  it("keeps the kept bytes of an annotation over kept and discarded ones", async () => {
     const mounted = await mountStandardViewEditor(graceUsj());
     await appendToWord(mounted.lexical, TYPED_ATTRIBUTE);
     await inOneUpdate(mounted.lexical, () => {
@@ -681,7 +661,7 @@ describe("an annotation on attribute bytes carried through a re-spelling settle"
       const selection = $createRangeSelection();
       selection.anchor.set(text.getKey(), content.indexOf("|lemma"), "text");
       selection.focus.set(text.getKey(), content.lastIndexOf("grace") + "gr".length, "text");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+      $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
       $textContaining("depart here").select(1, 1);
     });
 

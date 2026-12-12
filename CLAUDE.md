@@ -102,7 +102,7 @@ This is an Nx monorepo containing multiple scripture editor packages that share 
 
 - **`libs/shared`**: Core framework-agnostic editor functionality (nodes, plugins, converters)
 - **`libs/shared-react`**: React-specific components and plugins extending shared functionality
-- **`packages/platform`**: Scripture editor for Platform.Bible with commenting and collaboration features
+- **`packages/platform`**: Scripture editor for Platform.Bible with collaboration features
 - **`demos/perf-react`**: React-based editor for PERF format with performance optimizations
 - **`demos/perf-vanilla`**: Vanilla JS editor for PERF format
 - **`packages/utilities`**: Data format conversion utilities (USJ/USX/USFM)

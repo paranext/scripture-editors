@@ -436,15 +436,9 @@ importers:
       '@lexical/selection':
         specifier: ^0.43.0
         version: 0.43.0
-      '@lexical/text':
-        specifier: ^0.43.0
-        version: 0.43.0
       '@lexical/utils':
         specifier: ^0.43.0
         version: 0.43.0
-      '@lexical/yjs':
-        specifier: ^0.43.0
-        version: 0.43.0(yjs@13.6.30)
       '@sillsdev/scripture':
         specifier: ^2.1.0
         version: 2.1.0
@@ -479,9 +473,6 @@ importers:
       test-data:
         specifier: workspace:~
         version: link:../../libs/test-data
-      yjs:
-        specifier: ^13.6.30
-        version: 13.6.30
 
   packages/utilities:
     dependencies:

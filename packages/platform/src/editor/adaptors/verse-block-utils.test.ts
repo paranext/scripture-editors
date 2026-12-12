@@ -3,16 +3,11 @@ import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import { SerializedLexicalNode } from "lexical";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  COMMENT_MARK_TYPE,
-  ENDING_MS_COMMENT_MARKER,
   isSerializedImpliedParaNode,
   isSerializedParaNode,
-  isSerializedTypedMarkNode,
   isSerializedVerseBlockNode,
   SerializedParaNode,
-  SerializedTypedMarkNode,
   SerializedVerseBlockNode,
-  STARTING_MS_COMMENT_MARKER,
 } from "shared";
 import { BLOCK_VERSE_VIEW_MODE, getViewOptions, isSomeSerializedVerseNode } from "shared-react";
 
@@ -45,15 +40,6 @@ function paraMarkersIn(verseBlock: SerializedVerseBlockNode): string[] {
   return verseBlock.children.map((child) =>
     isSerializedParaNode(child) ? child.marker : child.type,
   );
-}
-
-/** The comment marks under a node, in document order. */
-function commentMarksIn(node: SerializedLexicalNode): SerializedTypedMarkNode[] {
-  const children = (node as { children?: SerializedLexicalNode[] }).children ?? [];
-  return children.flatMap((child) => [
-    ...(isSerializedTypedMarkNode(child) ? [child] : []),
-    ...commentMarksIn(child),
-  ]);
 }
 
 /** All text under a node, joined, so text placement can be asserted without walking the tree. */
@@ -444,40 +430,6 @@ describe("groupVersesIntoBlocks", () => {
     // The adaptor's `setLogger` only assigns when its argument is truthy, so passing `undefined`
     // would leave this dead mock installed for every test after this one.
     initialize(undefined, { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() });
-  });
-
-  // A comment can wrap a run that crosses a verse marker. The mark is split with the run and cloned
-  // onto each side keeping its IDs, so the highlight survives in both blocks - the annotation
-  // registry already maps one ID to a set of mark node keys. Core breaks such a highlight.
-  it("clones a comment mark that spans a verse boundary onto both blocks", () => {
-    const children = $groupUsj(
-      usjChapter({
-        type: "para",
-        marker: "p",
-        content: [
-          { type: "verse", marker: "v", number: "1", sid: "GEN 1:1" },
-          "before the comment ",
-          { type: "ms", marker: STARTING_MS_COMMENT_MARKER, sid: "comment-1" },
-          "commented one ",
-          { type: "verse", marker: "v", number: "2", sid: "GEN 1:2" },
-          "commented two ",
-          { type: "ms", marker: ENDING_MS_COMMENT_MARKER, eid: "comment-1" },
-          "after the comment ",
-        ],
-      }),
-    );
-
-    const [firstBlock, secondBlock] = verseBlocksIn(children);
-    const [firstMark] = commentMarksIn(firstBlock);
-    const [secondMark] = commentMarksIn(secondBlock);
-
-    expect(textIn(firstMark)).toBe("commented one ");
-    expect(textIn(secondMark)).toBe("commented two ");
-    expect(firstMark.typedIDs).toEqual({ [COMMENT_MARK_TYPE]: ["comment-1"] });
-    expect(secondMark.typedIDs).toEqual(firstMark.typedIDs);
-    // The uncommented text on either side stays outside the marks it neighbours.
-    expect(textIn(firstBlock)).toContain("before the comment");
-    expect(textIn(secondBlock)).toContain("after the comment");
   });
 
   // USJ does not nest verses inside character content, so this is malformed input. It stays with
