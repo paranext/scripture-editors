@@ -12,11 +12,12 @@ import TextDirectionDropDown from "./TextDirectionDropDown";
 import ViewModeDropDown, { CUSTOM_VIEW_MODE, UNDEFINED_VIEW_MODE } from "./ViewModeDropDown";
 import {
   AnnotationRange,
-  Comments,
   DeltaOp,
   DeltaSource,
   EditorOptions,
+  EditorProps,
   EditorRef,
+  Editorial,
   GENERATOR_NOTE_CALLER,
   getDefaultViewMode,
   HiddenContentDeleteHandler,
@@ -24,9 +25,6 @@ import {
   isBlockVerseLayout,
   HIDDEN_NOTE_CALLER,
   isInsertEmbedOpOfType,
-  Marginal,
-  MarginalProps,
-  MarginalRef,
   MarkerMode,
   NoteMode,
   SelectionRange,
@@ -42,13 +40,8 @@ import {
   usxStringToUsj,
 } from "@eten-tech-foundation/scripture-utilities";
 import { SerializedVerseRef } from "@sillsdev/scripture";
-import { MouseEvent, RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AR_PSA_CH1_USX,
-  WEB_PSA_CH1_USX,
-  WEB_PSA_USX,
-  WEB_PSA_COMMENTS as comments,
-} from "test-data";
+import { MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AR_PSA_CH1_USX, WEB_PSA_CH1_USX, WEB_PSA_USX } from "test-data";
 
 interface Annotations {
   [buttonId: string]: {
@@ -126,7 +119,7 @@ function handleAnnotationOnRemove(type: string, id: string, cause: string, textC
 }
 
 export default function App() {
-  const marginalRef = useRef<MarginalRef | null>(null);
+  const editorRef = useRef<EditorRef | null>(null);
   const noteEditorRef = useRef<EditorRef | null>(null);
   const noteNodeKeyRef = useRef<string>(undefined);
   const selectionRef = useRef<SelectionRange>(undefined);
@@ -155,9 +148,6 @@ export default function App() {
   const [annotations, setAnnotations] = useState(defaultAnnotations);
   const [annotationType, setAnnotationType] = useState("spelling");
   const [opsInput, setOpsInput] = useState("");
-  const toolbarEndRef = useRef<HTMLDivElement>(null);
-  const [showCommentsContainerRef, setShowCommentsContainerRef] =
-    useState<RefObject<HTMLElement | null> | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [blockMarker, setBlockMarker] = useState<string>();
@@ -198,7 +188,7 @@ export default function App() {
           const noteOp = getNoteOps?.()?.[0];
           if (!isInsertEmbedOpOfType("note", noteOp)) return;
 
-          const noteElement = marginalRef.current?.getElementByKey(noteNodeKey);
+          const noteElement = editorRef.current?.getElementByKey(noteNodeKey);
           console.log("collapsed note node clicked - use note editor on", noteElement);
           noteNodeKeyRef.current = noteNodeKey;
           noteEditorRef.current?.applyUpdate([noteOp]);
@@ -272,16 +262,10 @@ export default function App() {
     [nodeOptions],
   );
 
-  const handleUsjChange = useCallback<NonNullable<MarginalProps<Console>["onUsjChange"]>>(
-    (
-      usj: Usj,
-      comments: Comments | undefined,
-      ops?: DeltaOp[],
-      source?: DeltaSource,
-      insertedNodeKey?: string,
-    ) => {
-      console.log({ usj, comments, ops, source, insertedNodeKey });
-      marginalRef.current?.setUsj(usj);
+  const handleUsjChange = useCallback<NonNullable<EditorProps<Console>["onUsjChange"]>>(
+    (usj: Usj, ops?: DeltaOp[], source?: DeltaSource, insertedNodeKey?: string) => {
+      console.log({ usj, ops, source, insertedNodeKey });
+      editorRef.current?.setUsj(usj);
 
       if (insertedNodeKey && ops && (!viewOptions || viewOptions.noteMode === "collapsed")) {
         // If we are already editing a note node, don't select another one.
@@ -290,7 +274,7 @@ export default function App() {
         const noteOp = ops[1];
         if (!isInsertEmbedOpOfType("note", noteOp)) return;
 
-        const noteElement = marginalRef.current?.getElementByKey(insertedNodeKey);
+        const noteElement = editorRef.current?.getElementByKey(insertedNodeKey);
         console.log("note node inserted - use note editor on", noteElement);
         noteNodeKeyRef.current = insertedNodeKey;
         noteEditorRef.current?.applyUpdate([noteOp]);
@@ -304,12 +288,12 @@ export default function App() {
   const handleTypeChange = useCallback((type: string) => setAnnotationType(type), []);
 
   const handleCursorClick = useCallback((addition: number) => {
-    const location = marginalRef.current?.getSelection();
+    const location = editorRef.current?.getSelection();
     if (!location || !isUsjTextContentLocation(location.start)) return;
 
     location.start.offset += addition;
     if (isUsjTextContentLocation(location.end)) location.end.offset += addition;
-    marginalRef.current?.setSelection(location);
+    editorRef.current?.setSelection(location);
   }, []);
 
   const handleAnnotationButtonClick = useCallback(
@@ -319,9 +303,9 @@ export default function App() {
       const annotation = _annotations[buttonId];
       const type = annotation.types[annotationType];
       const annotationId = type.id;
-      if (type.isSet) marginalRef.current?.removeAnnotation(annotationType, annotationId);
+      if (type.isSet) editorRef.current?.removeAnnotation(annotationType, annotationId);
       else
-        marginalRef.current?.setAnnotation(
+        editorRef.current?.setAnnotation(
           annotation.selection,
           annotationType,
           annotationId,
@@ -345,7 +329,7 @@ export default function App() {
   const toggleIsOptionsDefined = useCallback(() => setIsOptionsDefined((value) => !value), []);
 
   const handleEmptyEditor = useCallback(() => {
-    marginalRef.current?.setUsj({
+    editorRef.current?.setUsj({
       type: "USJ",
       version: "3.1",
       content: [],
@@ -353,12 +337,12 @@ export default function App() {
   }, []);
 
   const handleLoadArabic = useCallback(() => {
-    marginalRef.current?.setUsj(usxStringToUsj(AR_PSA_CH1_USX));
+    editorRef.current?.setUsj(usxStringToUsj(AR_PSA_CH1_USX));
     setTextDirection("rtl");
   }, []);
 
   const handleLoadEnglish = useCallback(() => {
-    marginalRef.current?.setUsj(editorUsj);
+    editorRef.current?.setUsj(editorUsj);
     setTextDirection("ltr");
   }, []);
 
@@ -366,7 +350,7 @@ export default function App() {
     try {
       const ops = JSON.parse(opsInput);
       if (Array.isArray(ops)) {
-        marginalRef.current?.applyUpdate(ops);
+        editorRef.current?.applyUpdate(ops);
       } else {
         alert("Input must be a JSON array of objects");
       }
@@ -386,7 +370,7 @@ export default function App() {
     console.log("Note editor submit");
     const noteOps = noteEditorRef.current?.getNoteOps(0);
     if (noteNodeKeyRef.current && noteOps) {
-      marginalRef.current?.replaceEmbedUpdate(noteNodeKeyRef.current, noteOps);
+      editorRef.current?.replaceEmbedUpdate(noteNodeKeyRef.current, noteOps);
       noteNodeKeyRef.current = undefined;
     }
     noteEditorRef.current?.setUsj(EMPTY_USJ);
@@ -396,16 +380,9 @@ export default function App() {
   // Simulate USJ updating after the editor is loaded.
   useEffect(() => {
     const timeoutId = setTimeout(() => {
-      marginalRef.current?.setComments?.(comments as Comments);
-      marginalRef.current?.setUsj(editorUsj);
+      editorRef.current?.setUsj(editorUsj);
     }, 0);
     return () => clearTimeout(timeoutId);
-  }, []);
-
-  useEffect(() => {
-    // Set the showCommentsContainerRef to the PlatformToolbar's end container ref
-    // so the show comments button appears in the toolbar
-    setShowCommentsContainerRef(toolbarEndRef);
   }, []);
 
   return (
@@ -468,13 +445,13 @@ export default function App() {
                   if (
                     selection?.start &&
                     selection?.end &&
-                    marginalRef.current &&
+                    editorRef.current &&
                     isUsjTextContentLocation(selection.start) &&
                     isUsjTextContentLocation(selection.end)
                   ) {
                     // Demo-only id: could collide on same-millisecond clicks, which is fine here.
                     const id = `sel-${Date.now()}`;
-                    marginalRef.current.setAnnotation(
+                    editorRef.current.setAnnotation(
                       { start: selection.start, end: selection.end },
                       annotationType,
                       id,
@@ -660,8 +637,7 @@ export default function App() {
         )}
         {hasExternalUI ? (
           <PlatformToolbar
-            ref={toolbarEndRef}
-            editorRef={marginalRef}
+            editorRef={editorRef}
             scrRef={scrRef}
             onScrRefChange={setScrRef}
             isReadonly={effectiveIsReadonly}
@@ -674,8 +650,8 @@ export default function App() {
             <BookChapterControl scrRef={scrRef} handleSubmit={setScrRef} />
           </div>
         )}
-        <Marginal
-          ref={marginalRef}
+        <Editorial
+          ref={editorRef}
           defaultUsj={EMPTY_USJ}
           scrRef={scrRef}
           onScrRefChange={setScrRef}
@@ -683,7 +659,6 @@ export default function App() {
             selectionRef.current = selection;
             console.log({ selection });
           }}
-          onCommentChange={(comments) => console.log({ comments })}
           onUsjChange={handleUsjChange}
           onStateChange={({
             canUndo: nextCanUndo,
@@ -698,7 +673,6 @@ export default function App() {
           }}
           options={options}
           logger={console}
-          showCommentsContainerRef={showCommentsContainerRef}
         />
       </div>
       <div

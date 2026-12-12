@@ -1718,10 +1718,6 @@ function segmentLocalOffset(segment: LogicalTextSegment, contentOffset: number):
  * content start and after a verse number) excluded from its text item's coordinates — a text
  * holding only such spaces is no item. The root's implied paragraph is transparent the same way
  * marks are: the conversion splices its children into the root.
- *
- * Known exclusion: comment-type TypedMarkNodes are treated as transparent like every other
- * mark, even though the exporter still serializes them as milestone items. That milestone
- * serialization is deprecated and pending removal, so the model intentionally ignores it.
  * @param parent - The parent element node.
  * @param collapsesSpaceRuns - Whether this editor's serialization collapses space runs (Standard
  *   view's whitespace, `hasStandardViewWhitespace` in shared-react), and with them drops the

@@ -6,8 +6,7 @@
  * This package provides a Scripture editor React component that works on USJ Scripture data.
  * Please note:
  * - This is an [uncontrolled React component](https://react.dev/learn/sharing-state-between-components#controlled-and-uncontrolled-components).
- * - Use the `<Editorial />` component for an editor without commenting features.
- * - Use the `<Marginal />` component for an editor with comments (comments appear in the margin).
+ * - The editor component is `<Editorial />`.
  *
  * The editor component is for editing Scripture text with these features:
  * - USJ editor with USX support
@@ -16,9 +15,6 @@
  * - Cut, copy, paste, paste as plain text - context menu and keyboard shortcuts
  * - Format block type - change `<para>` markers. The current implementation is a proof-of-concept and doesn't have all the markers available yet.
  * - Insert markers - type '\\' (backslash - configurable to another key) for a marker menu. If text is selected first the marker will apply to the selection if possible, e.g. use '\\wj' to "red-letter" selected text.
- * - Add comments to selected text, reply in comment threads, delete comments and threads.
- *   - To enable comments use the `<Marginal />` editor component (comments appear in the margin).
- *   - To use the editor without comments use the `<Editorial />` component.
  * - Add and remove different types of annotations. Style the different annotations types with CSS, e.g. style a spelling annotation with a red squiggly underline.
  * - Get and set the cursor location or selection range.
  * - Specify `textDirection` as `"ltr"`, `"rtl"`, or `"auto"` (`"auto"` is unlikely to be useful for minority languages).
@@ -30,11 +26,6 @@
  */
 
 export { default as Editorial } from "./Editorial";
-/**
- * @deprecated Marginal will be removed in a future release. Prefer {@link Editorial}. Install the
- * optional `yjs` peer dependency if you continue using margin comments during the transition.
- */
-export { default as Marginal } from "./marginal/Marginal";
 export {
   CategoryType,
   defaultStyleInfo,
@@ -70,8 +61,6 @@ export type {
 } from "./editor/editor.model";
 export type { UsjCssOptions } from "./editor/generateUsjCss";
 export type { MarkerMenuContext, MarkerMenuItem } from "./editor/markerMenu/markerItemSource";
-export type { CommentBase, Comments, Thread } from "./marginal/comments/commenting";
-export type { MarginalRef, MarginalProps } from "./marginal/Marginal";
 export type {
   DomMouseEvent,
   LoggerBasic,
@@ -88,7 +77,6 @@ export type {
   TypedMarkRemovalCause,
 } from "shared";
 export type {
-  AddMissingComments,
   AnnotationRange,
   ContextMenuOptionConfig,
   DeltaOp,

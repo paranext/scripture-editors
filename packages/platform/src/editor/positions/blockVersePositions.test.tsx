@@ -16,12 +16,12 @@ import {
 } from "lexical";
 import { createRef, RefObject } from "react";
 import { $isImmutableTableNode } from "shared";
-import { BLOCK_VERSE_VIEW_MODE, getViewOptions, ViewOptions } from "shared-react";
+import { AnnotationRange, BLOCK_VERSE_VIEW_MODE, getViewOptions, ViewOptions } from "shared-react";
 
 /** One chapter exercising every regrouping shape the block layout has: content before any
- * paragraph (an implied paragraph at the root), a paragraph split across verses 2 and 3, a comment
- * spanning that split, a poetry line continuing verse 3 with a note in it, a heading, a paragraph
- * whose lead-in precedes its verse, an empty paragraph and a table kept with the open verse, and a
+ * paragraph (an implied paragraph at the root), a paragraph split across verses 2 and 3, a mark
+ * spanning that split (set by {@link mountReadonly}), a poetry line continuing verse 3 with a note in
+ * it, a heading, a paragraph whose lead-in precedes its verse, an empty paragraph and a table kept with the open verse, and a
  * paragraph continuing verse 5 into verse 6. */
 const blockVerseFixtureUsj: Usj = {
   type: "USJ",
@@ -37,13 +37,9 @@ const blockVerseFixtureUsj: Usj = {
       marker: "p",
       content: [
         { type: "verse", marker: "v", number: "2" },
-        "In the beginning ",
-        { type: "ms", marker: "zmsc-s", sid: "c1" },
-        "commented start ",
+        "In the beginning split start ",
         { type: "verse", marker: "v", number: "3" },
-        "commented end",
-        { type: "ms", marker: "zmsc-e", eid: "c1" },
-        " rest of three",
+        "split end rest of three",
       ],
     },
     {
@@ -102,6 +98,12 @@ const blockOptions = getViewOptions(BLOCK_VERSE_VIEW_MODE) as ViewOptions;
 /** The same view laid out inline: the reference the block layout's positions must agree with. */
 const inlineOptions: ViewOptions = { ...blockOptions, verseLayout: undefined };
 
+/** From `split start ` in verse 2 through `split end` in verse 3, across the paragraph's split. */
+const splitMarkRange: AnnotationRange = {
+  start: { jsonPath: "$.content[5].content[1]", offset: "In the beginning ".length },
+  end: { jsonPath: "$.content[5].content[3]", offset: "split end".length },
+};
+
 interface Mounted {
   ref: RefObject<EditorRef | null>;
   lexical: LexicalEditor;
@@ -118,6 +120,14 @@ async function mountReadonly(view: ViewOptions): Promise<Mounted> {
     );
   });
   if (!lexicalRef.current) throw new Error("lexical editor was not captured");
+  await act(async () => {
+    ref.current?.setAnnotation(splitMarkRange, "test", "c1");
+    await Promise.resolve();
+  });
+  // The mark crosses verse 3's number, so the split falls inside it.
+  expect(ref.current?.getAnnotationRanges("test", "c1")?.map(String).join("")).toMatch(
+    /^split start [^]*3[^]*split end$/,
+  );
   return { ref, lexical: lexicalRef.current };
 }
 
@@ -139,8 +149,7 @@ interface Point {
   type: "text" | "element";
 }
 
-/** Every text offset, every empty element, and both edges of every non-text leaf — including a leaf
- * inside a comment mark, whose edges are element points on the mark. */
+/** Every text offset, every empty element, and both edges of every non-text leaf. */
 function $points(): Point[] {
   const out: Point[] = [];
   for (const leaf of $leaves()) {

@@ -26,12 +26,12 @@ import {
   runKeystrokeCase,
   TRANSPARENCY_RANGE_KEYSTROKES,
 } from "../markerEdit/pendingSettledOracle.test-helpers";
-import { drainNativeSelectionChange } from "../editor-test.utils";
+import { drainNativeSelectionChange, TEST_MARK_TYPE } from "../editor-test.utils";
 import {
   $copyWithoutAnnotations,
   $selectionToUsfmText,
 } from "../markerEdit/whitespaceDisplay.plugin.utils";
-import { MarkerContent, Usj } from "@eten-tech-foundation/scripture-utilities";
+import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
 import {
   $createRangeSelection,
@@ -55,7 +55,6 @@ import {
   $logicalText,
   $pieces,
   $wrapSelectionInTypedMarkNode,
-  COMMENT_MARK_TYPE,
   MarkerNode,
   NBSP,
   ParaNode,
@@ -400,22 +399,6 @@ describe("a line break pasted in a cut glyph outside a note", () => {
 });
 
 describe("a pasted copy of annotated bytes", () => {
-  /** The comment milestones of `id` in `usj`, `zmsc-s` and `zmsc-e`, in document order. */
-  function commentMilestones(usj: Usj | undefined, id: string): string[] {
-    const out: string[] = [];
-    const visit = (content: MarkerContent[] | undefined): void => {
-      for (const item of content ?? []) {
-        if (typeof item === "string") continue;
-        const ids: { sid?: unknown; eid?: unknown } = item;
-        if (item.marker?.startsWith("zmsc-") && (ids.sid === id || ids.eid === id))
-          out.push(item.marker);
-        visit(item.content);
-      }
-    };
-    visit(usj?.content);
-    return out;
-  }
-
   it.each([
     ["the annotated bytes", true],
     ["the whole paragraph", false],
@@ -427,7 +410,8 @@ describe("a pasted copy of annotated bytes", () => {
       if (!usj) throw new Error("no row");
       const viewOptions = pendingOracleView(view);
       const mounted = await mountInView(usj, viewOptions);
-      // `grace` and the closer after it: a mark over the content, a hold on the glyph's bytes.
+      // `grace` and the closer after it: a mark over the content, a hold on the glyph's bytes; and a
+      // second mark, `c1`, wrapped over the same range straight in the tree, overlapping the first.
       const annotated = mounted.lexical.getEditorState().read(() => {
         const text = $editableTexts().find((node) => $logicalText(node) === `${NBSP}grace`);
         if (!text) throw new Error("no span content");
@@ -443,7 +427,7 @@ describe("a pasted copy of annotated bytes", () => {
         mounted.lexical.update(() => {
           const selection = $getRangeFromUsjSelection(annotated, viewOptions);
           if (!selection) throw new Error("the range did not resolve");
-          $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+          $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
         });
         await Promise.resolve();
         await drainNativeSelectionChange();
@@ -454,7 +438,22 @@ describe("a pasted copy of annotated bytes", () => {
           .join("|");
       const heldBefore = held();
       expect(heldBefore).toBe(`grace|\\w*`);
-      expect(commentMilestones(mounted.ref.current?.getUsj(), "c1")).toEqual(["zmsc-s", "zmsc-e"]);
+      /** What each mark carrying `c1` wraps, in document order. */
+      const wrappedByC1 = () =>
+        mounted.lexical.getEditorState().read(() =>
+          $getRoot()
+            .getAllTextNodes()
+            .map((text) => text.getParent())
+            .filter(
+              (parent, index, parents) =>
+                $isTypedMarkNode(parent) &&
+                parents.indexOf(parent) === index &&
+                parent.getTypedIDs()[TEST_MARK_TYPE]?.includes("c1"),
+            )
+            .map((mark) => mark?.getTextContent()),
+        );
+      const wrappedBefore = wrappedByC1();
+      expect(wrappedBefore.join("")).toContain("grace");
 
       // Copy the bytes, or the paragraph, and paste the copy into the next paragraph.
       const { event, getData } = copyEvent({ native: true });
@@ -521,7 +520,7 @@ describe("a pasted copy of annotated bytes", () => {
         ]).length,
         "nothing pasted is painted",
       ).toBe(0);
-      expect(commentMilestones(mounted.ref.current?.getUsj(), "c1")).toEqual(["zmsc-s", "zmsc-e"]);
+      expect(wrappedByC1(), "the mark wraps only its own bytes").toEqual(wrappedBefore);
       mounted.unmount();
     },
     120_000,

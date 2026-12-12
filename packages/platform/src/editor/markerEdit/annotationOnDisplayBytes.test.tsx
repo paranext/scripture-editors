@@ -6,6 +6,7 @@
  *
  * Standard view.
  */
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 import { mountStandardViewEditor } from "../settledGetUsj.test-helpers";
 import {
   $textContaining,
@@ -45,7 +46,6 @@ import {
   $pieces,
   $setLogicalText,
   $wrapSelectionInTypedMarkNode,
-  COMMENT_MARK_TYPE,
   NBSP,
   TypedMarkOnRemove,
 } from "shared";
@@ -140,7 +140,7 @@ describe("an annotation on a char span's attribute value", () => {
       ...(mounted.lexical.getRootElement()?.querySelectorAll(".annotationId-1") ?? []),
     ].map((element) => ({
       text: element.textContent,
-      typed: element.classList.contains("editor-typed-mark-external-test"),
+      typed: element.classList.contains(`editor-typed-mark-${TEST_MARK_TYPE}`),
     }));
     expect(painted).toEqual([{ text: "grace", typed: true }]);
     expect(paraText(mounted)).toBe(displayBefore);
@@ -154,7 +154,7 @@ describe("an annotation on a char span's attribute value", () => {
 
     expect(displayAnnotated(mounted.lexical)).toEqual({});
     expect(onRemove).toHaveBeenCalledTimes(1);
-    expect(onRemove).toHaveBeenCalledWith("external-test", "1", "removed", "grace");
+    expect(onRemove).toHaveBeenCalledWith(TEST_MARK_TYPE, "1", "removed", "grace");
   });
 
   it("reports its removal when a mark that once held the same id still holds another", async () => {
@@ -172,7 +172,7 @@ describe("an annotation on a char span's attribute value", () => {
     await annotate(mounted, lemmaRange, "1", onRemove);
     await act(async () => mounted.ref.current?.removeAnnotation("test", "1"));
 
-    expect(onRemove.mock.calls).toEqual([["external-test", "1", "removed", "grace"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "removed", "grace"]]);
   });
 
   it("finishes the removal when the host's onRemove throws", async () => {
@@ -275,7 +275,7 @@ describe("an annotation across content and a verse number", () => {
     const mounted = await mountStandardViewEditor(usj);
     await annotate(mounted, markAndVerse, "1", onRemove);
     await removeMarks(mounted);
-    expect(onRemove.mock.calls).toEqual([["external-test", "1", "destroyed", "and"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "destroyed", "and"]]);
 
     await act(async () => mounted.ref.current?.removeAnnotation("test", "1"));
 
@@ -322,7 +322,7 @@ describe("an annotation across content and a verse number", () => {
 
     expect(markTexts(mounted.lexical)).toEqual([]);
     expect(displayAnnotated(mounted.lexical)["1"]?.join("")).toContain("2");
-    expect(onRemove.mock.calls).toEqual([["external-test", "1", "destroyed", "and"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "destroyed", "and"]]);
     // The verse still paints it.
     const painted = mounted.lexical
       .getRootElement()
@@ -349,7 +349,7 @@ describe("an annotation across content and a verse number", () => {
     await typeOverMarkedText(mounted);
 
     expect(markTexts(mounted.lexical)).toEqual([]);
-    expect(onRemove.mock.calls).toEqual([["external-test", "1", "destroyed", "and"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "destroyed", "and"]]);
   });
 
   it("reports once when its mark is deleted and the host then sets the same id again", async () => {
@@ -361,7 +361,7 @@ describe("an annotation across content and a verse number", () => {
     await annotate(mounted, contentOnly, "1", onRemove);
 
     expect(markTexts(mounted.lexical)).toEqual(["beginning"]);
-    expect(onRemove.mock.calls).toEqual([["external-test", "1", "destroyed", "and"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "destroyed", "and"]]);
   });
 });
 
@@ -393,7 +393,7 @@ describe("undoing the deletion of an annotated verse", () => {
       await Promise.resolve();
     });
     expect(onRemove).toHaveBeenCalledTimes(1);
-    expect(onRemove).toHaveBeenCalledWith("external-test", "1", "destroyed", "2");
+    expect(onRemove).toHaveBeenCalledWith(TEST_MARK_TYPE, "1", "destroyed", "2");
 
     await act(async () => mounted.lexical.dispatchCommand(UNDO_COMMAND, undefined));
     expect(displayAnnotated(mounted.lexical)).toEqual({ "1": ["2"] });
@@ -606,7 +606,7 @@ describe("a collapsed note's caller", () => {
 
     await act(async () => mounted.ref.current?.removeAnnotation("test", "1"));
 
-    expect(onRemove.mock.calls).toEqual([["external-test", "1", "removed", "+"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "removed", "+"]]);
   });
 });
 
@@ -747,7 +747,7 @@ describe("the display-run sync rewriting an annotated run to a new owner value",
     expect(displayAnnotated(mounted.lexical)).toEqual({});
     await setAltnumber(mounted, "3");
     expect(displayAnnotated(mounted.lexical)).toEqual({});
-    expect(onRemove.mock.calls).toEqual([["external-test", "1", "destroyed", "3"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "destroyed", "3"]]);
   });
 });
 
@@ -769,7 +769,7 @@ describe("typing content after an annotated verse", () => {
   });
 });
 
-describe("a comment mark that the settle leaves on display bytes alone", () => {
+describe("an annotation mark that the settle leaves on display bytes alone", () => {
   it("reports its removal once from the carrier once no mark holds it", async () => {
     const onRemove: Mock<TypedMarkOnRemove> = vi.fn();
     const bareWord: MarkerObject = { type: "char", marker: "w", content: ["grace"] };
@@ -783,14 +783,14 @@ describe("a comment mark that the settle leaves on display bytes alone", () => {
         const selection = $createRangeSelection();
         selection.anchor.set(text.getKey(), start, "text");
         selection.focus.set(text.getKey(), start + '|lemma="'.length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1", undefined, onRemove);
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1", undefined, onRemove);
         $textContaining("depart here").select(1, 1);
       });
       await Promise.resolve();
       await Promise.resolve();
     });
     // The settle re-spells `|lemma="grace"` as `|grace`: of the marked bytes only the `|` is kept,
-    // so the comment is left on the run's `|` with no mark.
+    // so the annotation is left on the run's `|` with no mark.
     settleByBlurAndCommit(mounted);
     expect(markCount(mounted.lexical)).toBe(0);
     expect(displayAnnotated(mounted.lexical)).toEqual({ c1: ["|"] });
@@ -810,7 +810,7 @@ describe("a comment mark that the settle leaves on display bytes alone", () => {
 
     expect(displayAnnotated(mounted.lexical)).toEqual({});
     expect(onRemove.mock.calls.slice(callsBefore)).toEqual([
-      [COMMENT_MARK_TYPE, "c1", "destroyed", "|"],
+      [TEST_MARK_TYPE, "c1", "destroyed", "|"],
     ]);
   });
 });

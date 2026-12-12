@@ -2,8 +2,8 @@
  * The per-editor index of annotations held on display-byte nodes (`displayAnnotationsState`):
  * which nodes hold each `type`/`id`, their painting, their click and hover callbacks, and the
  * one-time "destroyed" report for an annotation whose last holder — a mark or a display byte —
- * left without the host hearing of it. One acquisition per editor, reference-counted, because both
- * `AnnotationPlugin` and `CommentPlugin` need it.
+ * left without the host hearing of it. One acquisition per editor, reference-counted, so every
+ * component that acquires it for that editor shares the one index.
  *
  * Painting is by element only. A text leaf is always painted whole — an editable carrier is cut
  * into pieces where a hold ends (`displayPieces.state.ts`, kept so by `registerDisplayPieces`,

@@ -37,12 +37,10 @@ import {
   CHAR_VERSION,
   CharNode,
   closingMarkerText,
-  COMMENT_MARK_TYPE,
   DEFAULT_NOTE_MARKER,
   defaultMarkerAttribute,
   EditorAdaptor,
   EMPTY_CHAR_PLACEHOLDER_TEXT,
-  ENDING_MS_COMMENT_MARKER,
   getEditableCallerText,
   getPreviewTextFromSerializedNodes,
   getUnknownAttributes,
@@ -56,7 +54,6 @@ import {
   ImmutableUnmatchedNode,
   IMPLIED_PARA_VERSION,
   ImpliedParaNode,
-  isMilestoneCommentMarker,
   isSerializedBookNode,
   isSerializedImmutableTableNode,
   isSerializedImmutableTypedTextNode,
@@ -97,11 +94,9 @@ import {
   SerializedMilestoneNode,
   SerializedNoteNode,
   SerializedParaNode,
-  SerializedTypedMarkNode,
   SerializedUnknownNode,
   SerializedVerseNode,
   UNMERGEABLE_TEXT_DETAIL,
-  STARTING_MS_COMMENT_MARKER,
   ImmutableTableCellNode,
   ImmutableTableCellMarker,
   TABLE_CELL_DEFAULT_MARKER,
@@ -120,7 +115,6 @@ import {
   SerializedImmutableTableCellNode,
   SerializedImmutableTableNode,
   SerializedImmutableTableRowNode,
-  TypedMarkNode,
   UNKNOWN_MARKER_OBJECT_PROPS,
   UNKNOWN_VERSION,
   UnknownAttributes,
@@ -135,7 +129,6 @@ import {
   VerseNode,
 } from "shared";
 import {
-  AddMissingComments,
   CallerData,
   IMMUTABLE_NOTE_CALLER_VERSION,
   IMMUTABLE_VERSE_VERSION,
@@ -177,29 +170,23 @@ const callerData: CallerData = {
   count: 0,
 };
 
-/** Comment IDs in the USJ. */
-let commentIds: string[] = [];
-
 /** View options of the editor. */
 let _viewOptions: ViewOptions | undefined;
 /** Options for each node. */
 let _nodeOptions: UsjNodeOptions | undefined;
-/** Method to add missing comments. */
-let addMissingComments: AddMissingComments | undefined;
 /** Logger instance. */
 let _logger: LoggerBasic | undefined;
 
 /**
  * Configures the module-scoped collaborators every later {@link serializeEditorState} call reads
- * — node options (custom note callers, extra valid markers, comment wiring) and the logger — and
- * clears the pending comment-id list. This module is deliberately stateful: call this once per
- * document load before serializing (test suites call it per test for isolation).
+ * — node options (custom note callers, extra valid markers) and the logger. This module is
+ * deliberately stateful: call this once per document load before serializing (test suites call it
+ * per test for isolation).
  */
 export function initialize(
   nodeOptions: UsjNodeOptions | undefined,
   logger: LoggerBasic | undefined,
 ) {
-  commentIds = [];
   setNodeOptions(nodeOptions);
   setLogger(logger);
 }
@@ -226,15 +213,10 @@ export function reset(callerCountValue = 0) {
  * part of the tree: the reverse adaptor is handed the version to stamp, so any version loads.
  *
  * Reads module state set by {@link initialize}/{@link reset}; call those first on a fresh load.
- *
- * @param reportsComments - Whether to hand the comment ids collected since the last
- *   {@link initialize} to the `addMissingComments` callback. Defaults to `true`. Pass `false` for a
- *   throwaway conversion that loads no document, so it does not report another load's ids again.
  */
 export function serializeEditorState(
   usj: Usj | undefined,
   viewOptions?: ViewOptions,
-  reportsComments = true,
 ): SerializedEditorState {
   // use default view options if no `viewOptions`
   _viewOptions = viewOptions ?? getDefaultViewOptions();
@@ -257,7 +239,6 @@ export function serializeEditorState(
     children = [emptyImpliedParaNode];
   }
 
-  if (reportsComments) addMissingComments?.(commentIds);
   return {
     root: {
       children,
@@ -276,11 +257,6 @@ export function serializeEditorState(
  */
 function setNodeOptions(nodeOptions: UsjNodeOptions | undefined) {
   if (nodeOptions) _nodeOptions = nodeOptions;
-
-  // Set the `addMissingComments` method.
-  if (nodeOptions?.addMissingComments) {
-    addMissingComments = nodeOptions.addMissingComments;
-  }
 }
 
 /**
@@ -842,21 +818,6 @@ function createMilestone(markerObject: MarkerObject): SerializedMilestoneNode {
   });
 }
 
-function createCommentMark(
-  children: SerializedLexicalNode[],
-  ids: string[] = [],
-): SerializedTypedMarkNode {
-  return {
-    type: TypedMarkNode.getType(),
-    typedIDs: { [COMMENT_MARK_TYPE]: ids },
-    children,
-    direction: null,
-    format: "",
-    indent: 0,
-    version: 1,
-  };
-}
-
 function createUnknown(
   markerObject: MarkerObject,
   childNodes: SerializedLexicalNode[],
@@ -1188,78 +1149,12 @@ function addChapterAttributeRuns(
     );
 }
 
-function reIndex(indexes: number[], offset: number): number[] {
-  if (indexes.length <= 0 || offset === 0) return indexes;
-
-  return indexes.map((index) => index - offset);
-}
-
-function removeValueFromArray<T>(arr: T[], value: T) {
-  const index = arr.indexOf(value, 0);
-  if (index > -1) {
-    arr.splice(index, 1);
-  }
-}
-
-function updateIds(ids: string[], msCommentNode: SerializedMilestoneNode) {
-  if (msCommentNode.marker === STARTING_MS_COMMENT_MARKER && msCommentNode.sid !== undefined)
-    ids.push(msCommentNode.sid);
-  if (msCommentNode.marker === ENDING_MS_COMMENT_MARKER && msCommentNode.eid !== undefined)
-    removeValueFromArray(ids, msCommentNode.eid);
-}
-
-function replaceMilestonesWithMarkRecurse(
-  nodes: SerializedLexicalNode[],
-  msCommentIndexes: number[],
-  isPreviousMsStarting = false,
-  ids: string[] = [],
-): SerializedLexicalNode[] {
-  if (msCommentIndexes.length <= 0 || msCommentIndexes[0] >= nodes.length) return nodes;
-
-  // get the pair of indexes for the mark
-  const firstIndex: number | undefined = msCommentIndexes.shift();
-  const secondIndex: number | undefined =
-    msCommentIndexes.length > 0 ? msCommentIndexes.shift() : nodes.length - 1;
-  if (
-    firstIndex === undefined ||
-    secondIndex === undefined ||
-    secondIndex >= nodes.length ||
-    nodes.length <= 0
-  )
-    return nodes;
-
-  // get the nodes before the mark
-  const startNodes = nodes.slice(0, firstIndex);
-  const nodesBefore = isPreviousMsStarting ? [createCommentMark(startNodes, [...ids])] : startNodes;
-  // get the nodes inside the mark
-  const firstMSCommentNode = nodes[firstIndex] as SerializedMilestoneNode;
-  updateIds(ids, firstMSCommentNode);
-  const markedNodes = replaceMilestonesWithMarkRecurse(
-    nodes.slice(firstIndex + 1, secondIndex),
-    reIndex(msCommentIndexes, firstIndex + 1),
-    firstMSCommentNode.marker === STARTING_MS_COMMENT_MARKER,
-    ids,
-  );
-  const markNode = createCommentMark(markedNodes, [...ids]);
-  // get the nodes after the mark
-  const secondMSCommentNode = nodes[secondIndex] as SerializedMilestoneNode;
-  updateIds(ids, secondMSCommentNode);
-  const nodesAfter = replaceMilestonesWithMarkRecurse(
-    nodes.slice(secondIndex + 1),
-    reIndex(msCommentIndexes, secondIndex + 1),
-    secondMSCommentNode.marker === STARTING_MS_COMMENT_MARKER,
-    ids,
-  );
-  return [...nodesBefore, markNode, ...nodesAfter];
-}
-
 function recurseNodes(
   markers: MarkerContent[] | undefined,
   // True when these markers are the CONTENT of a char span: any char among them nests inside that
   // parent char and therefore renders its glyphs with the `+` prefix (see `createChar`).
   parentIsChar = false,
 ): SerializedLexicalNode[] {
-  const msCommentIndexes: number[] = [];
   const nodes: SerializedLexicalNode[] = [];
   markers?.forEach((markerContent) => {
     if (typeof markerContent === "string") {
@@ -1298,12 +1193,9 @@ function recurseNodes(
           nodes.push(createNote(markerContent, recurseNodes(markerContent.content)));
           break;
         case MilestoneNode.getType():
-          if (isMilestoneCommentMarker(markerContent.marker ?? "")) {
-            msCommentIndexes.push(nodes.length);
-            if (markerContent.sid !== undefined) commentIds?.push(markerContent.sid);
-          }
           nodes.push(createMilestone(markerContent));
-          // Must be after the milestone because of the way `replaceMilestonesWithMarkRecurse` works.
+          // A milestone's display run must directly follow it: that is how the display-run
+          // registry finds the run's owner (`milestoneDescriptor` in displayRunRegistry.ts).
           addMilestoneAttributeRun(markerContent, nodes);
           break;
         case ImmutableUnmatchedNode.getType():
@@ -1324,7 +1216,7 @@ function recurseNodes(
       }
     }
   });
-  return replaceMilestonesWithMarkRecurse(nodes, msCommentIndexes);
+  return nodes;
 }
 
 /**

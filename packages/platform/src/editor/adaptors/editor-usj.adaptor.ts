@@ -23,8 +23,6 @@ import {
   ChapterNode,
   CharNode,
   collapseSpaceRuns,
-  COMMENT_MARK_TYPE,
-  ENDING_MS_COMMENT_MARKER,
   getEditableCallerText,
   ImmutableChapterNode,
   ImmutableTypedTextNode,
@@ -39,7 +37,6 @@ import {
   isSerializedTypedMarkNode,
   LoggerBasic,
   MarkerNode,
-  MILESTONE_VERSION,
   MilestoneNode,
   NBSP,
   NODE_ATTRIBUTE_PREFIX,
@@ -62,7 +59,6 @@ import {
   SerializedTypedMarkNode,
   SerializedUnknownNode,
   SerializedVerseNode,
-  STARTING_MS_COMMENT_MARKER,
   ImmutableTableCellNode,
   ImmutableTableNode,
   ImmutableTableRowNode,
@@ -469,84 +465,6 @@ function combineTextContentOrAdd(
 }
 
 /**
- * Whether `node` is a mark that carries comment IDs, so a comment ending in front of it continues
- * into it. A mark of any other annotation type (a Find highlight) says nothing about comments.
- */
-function isSerializedCommentMarkNode(node: SerializedLexicalNode | null | undefined): boolean {
-  return isSerializedTypedMarkNode(node) && node.typedIDs[COMMENT_MARK_TYPE] !== undefined;
-}
-
-/**
- * Strip the mark and insert its children enclosed in milestone mark markers.
- * @param childMarkers - Children of the mark.
- * @param ids - Comment IDs from the current mark.
- * @param pids - Comment IDs from the previous mark.
- * @param nextNode - Next serialized node.
- * @param markers - Markers accumulated so far.
- */
-function replaceMarkWithMilestones(
-  childMarkers: MarkerContent[],
-  ids: string[],
-  pids: string[],
-  nextNode: SerializedLexicalNode | undefined,
-  markers: MarkerContent[],
-) {
-  // add the milestones in front of the children
-  const type = MilestoneNode.getType();
-  const sids = ids.filter((id) => !pids.includes(id));
-  const eids = pids.filter((id) => !ids.includes(id));
-  eids.forEach((eid) => {
-    const milestone = createMilestoneMarker({
-      type,
-      marker: ENDING_MS_COMMENT_MARKER,
-      eid,
-      version: MILESTONE_VERSION,
-    });
-    markers.push(milestone);
-  });
-  sids.forEach((sid) => {
-    const milestone = createMilestoneMarker({
-      type,
-      marker: STARTING_MS_COMMENT_MARKER,
-      sid,
-      version: MILESTONE_VERSION,
-    });
-    markers.push(milestone);
-  });
-  if (ids.length === 0) {
-    const milestone = createMilestoneMarker({
-      type,
-      marker: STARTING_MS_COMMENT_MARKER,
-      version: MILESTONE_VERSION,
-    });
-    markers.push(milestone);
-  }
-  // add the children
-  markers.push(...childMarkers);
-  // add any milestones needed after the children
-  if (ids.length === 0) {
-    const milestone = createMilestoneMarker({
-      type,
-      marker: ENDING_MS_COMMENT_MARKER,
-      version: MILESTONE_VERSION,
-    });
-    markers.push(milestone);
-  }
-  const isLastEnd = !isSerializedCommentMarkNode(nextNode);
-  if (isLastEnd) {
-    ids.forEach((eid) => {
-      const milestone = createMilestoneMarker({
-        type,
-        marker: ENDING_MS_COMMENT_MARKER,
-        eid,
-        version: MILESTONE_VERSION,
-      });
-      markers.push(milestone);
-    });
-  }
-}
-
-/**
  * Whether the node at `nodes[index]` sits immediately after an opening glyph that is `enclosingChar`'s
  * OWN opener, or a nested child span's own opener sitting loose among `enclosingChar`'s children —
  * the serialized twin of `$charSeparatorPrefixLength` (markerSeparators.utils.ts), whose own
@@ -735,8 +653,6 @@ function recurseNodes(
 ): MarkerContent[] | undefined {
   const markers: MarkerContent[] = [];
   let childMarkers: MarkerContent[] | undefined;
-  /** Previous comment IDs from TypedMarkNodes. */
-  let pids: string[] = [];
   nodes.forEach((node, index) => {
     const serializedBookNode = node as SerializedBookNode;
     const serializedChapterNode = node as SerializedChapterNode;
@@ -873,23 +789,14 @@ function recurseNodes(
           true,
         );
         if (childMarkers) {
-          const commentIDs = serializedMarkNode.typedIDs[COMMENT_MARK_TYPE];
-          if (commentIDs) {
-            const nextNode = nodes[index + 1];
-            replaceMarkWithMilestones(childMarkers, commentIDs, pids, nextNode, markers);
-            // A mark with no mark after it has already ended every comment it carries, so none of
-            // them is open for the next comment mark to end.
-            pids = isSerializedCommentMarkNode(nextNode) ? commentIDs : [];
-          } else {
-            // Strip the mark and insert its children.
-            const firstChild = childMarkers.shift();
-            if (firstChild) {
-              if (typeof firstChild === "string")
-                combineTextContentOrAdd(markers, firstChild, viewOptions);
-              else markers.push(firstChild);
-            }
-            if (childMarkers.length > 0) markers.push(...childMarkers);
+          // Strip the mark and insert its children.
+          const firstChild = childMarkers.shift();
+          if (firstChild) {
+            if (typeof firstChild === "string")
+              combineTextContentOrAdd(markers, firstChild, viewOptions);
+            else markers.push(firstChild);
           }
+          if (childMarkers.length > 0) markers.push(...childMarkers);
         }
         break;
       case MilestoneNode.getType():

@@ -12,7 +12,8 @@ tags the release but does not edit this file; see the README's "Releasing" secti
 
 Paratext 9's **Standard view** ported to Paratext 10: marker glyphs are rendered as editable text,
 and typing, deleting, or picking a marker resolves through a marker-edit engine rather than being
-refused. The public surface grew substantially; nothing was removed.
+refused. The public surface grew substantially; the deprecated `<Marginal />` component was
+removed (see **Removed**).
 
 ### Added
 
@@ -393,6 +394,18 @@ refused. The public surface grew substantially; nothing was removed.
 - **Standard view's and the Markers view's `text/html` carries one new attribute**, the empty
   `data-platform-editor-marker-text` on its first `<p>`, which tells a view that hides markers that
   the text is USFM. The text a consumer reads is unchanged.
+
+### Removed
+
+- **`<Marginal />`**, deprecated in favor of `<Editorial />`, and everything only it used: the
+  `MarginalProps`, `MarginalRef`, `Comments`, `CommentBase` and `Thread` types, the comments panel
+  and its stylesheets, and the deprecated `UsjNodeOptions.addMissingComments` option with its
+  `AddMissingComments` type. Migrate to `<Editorial />`, which takes the same props and ref without
+  the comment additions (`onCommentChange`, `showCommentsContainerRef`, `setComments`, and the
+  `comments` argument to `onUsjChange`). `zmsc-s` / `zmsc-e` milestones are no longer turned into
+  comment marks: they load and save as ordinary milestones, so JSON paths count them like any other
+  node.
+- The optional `yjs` peer dependency, and the `@lexical/yjs` and `@lexical/text` dependencies.
 
 ### Fixed
 

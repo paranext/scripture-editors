@@ -266,9 +266,7 @@ Setting or removing an annotation edits no byte, so the marker-edit engine sits 
 carries an annotation tag and changes no block's text (the mark wrap and the piece cut dirty the
 nodes beside them, which must not pend or settle anything), and the update adds no undo step
 (`HISTORY_MERGE_TAG`): an undo that reverts the edit an annotation was set or removed after
-reverts that too, silently. A comment the user adds or deletes in `Marginal`'s comment panel is
-the exception (`$addCommentAnnotation`, `$removeCommentAnnotation`): it is the user's own edit, an
-undo step of its own. A mark Lexical drops without `remove()` (a selection delete that
+reverts that too, silently. A mark Lexical drops without `remove()` (a selection delete that
 empties it) still makes its one removal report, read from the previous state, unless the
 annotation was handed on to another holder in the same commit.
 

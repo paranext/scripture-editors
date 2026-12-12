@@ -1217,7 +1217,7 @@ describe("paragraph-edge arrow stops at a span that opens with a hidden node", (
           $createGutterParaNode("p", $createTextNode("first")),
           $createGutterParaNode(
             "q1",
-            $createCharNode("wj").append($createMilestoneNode("zmsc-s"), quote),
+            $createCharNode("wj").append($createMilestoneNode("qt-s"), quote),
           ),
         );
       },

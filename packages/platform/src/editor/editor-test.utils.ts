@@ -1,5 +1,9 @@
 import { act } from "@testing-library/react";
 import { createRequire } from "node:module";
+import { externalTypedMarkType } from "shared";
+
+/** The type a test's annotation mark carries, as the editor stores a host's `"test"` type. */
+export const TEST_MARK_TYPE = externalTypedMarkType("test");
 
 /**
  * Flush queued macrotasks + microtasks inside act(). jsdom fires native `selectionchange` via

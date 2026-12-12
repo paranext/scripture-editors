@@ -13,9 +13,6 @@ import { SerializedVerseRef } from '@sillsdev/scripture';
 import { Usj } from '@eten-tech-foundation/scripture-utilities';
 import type { UsjDocumentLocation } from '@eten-tech-foundation/scripture-utilities';
 
-// @public @deprecated
-export type AddMissingComments = (usjCommentIds: string[]) => void;
-
 // @public
 export interface AnnotationRange {
     end: UsjDocumentLocation;
@@ -70,19 +67,6 @@ export enum CategoryType {
     // (undocumented)
     Uncategorized = "Uncategorized"
 }
-
-// @public
-export interface CommentBase {
-    author: string;
-    content: string;
-    deleted: boolean;
-    id: string;
-    timeStamp: number;
-    type: "comment";
-}
-
-// @public
-export type Comments = (Thread | CommentBase)[];
 
 // @public
 export interface CommitTypedMarkerOptions {
@@ -325,21 +309,6 @@ export interface LoggerBasic {
     error(...params: any[]): void;
     info(...params: any[]): void;
     warn(...params: any[]): void;
-}
-
-// @public @deprecated
-export const Marginal: ForwardRefExoticComponent<MarginalProps<LoggerBasic> & RefAttributes<MarginalRef>>;
-
-// @public @deprecated
-export interface MarginalProps<TLogger extends LoggerBasic> extends Omit<EditorProps<TLogger>, "onUsjChange"> {
-    onCommentChange?: (comments: Comments | undefined) => void;
-    onUsjChange?: (usj: Usj, comments: Comments | undefined, ops?: DeltaOp[], source?: DeltaSource, insertedNodeKey?: string) => void;
-    showCommentsContainerRef?: RefObject<HTMLElement | null> | null;
-}
-
-// @public @deprecated
-export interface MarginalRef extends EditorRef {
-    setComments?(comments: Comments): void;
 }
 
 // @public (undocumented)
@@ -596,14 +565,6 @@ export type StyleType = "paragraph" | "character" | "note" | "milestone";
 export type TextDirection = "ltr" | "rtl" | "auto";
 
 // @public
-export interface Thread {
-    comments: CommentBase[];
-    id: string;
-    quote: string;
-    type: "thread";
-}
-
-// @public
 export function toUsfmNbspSpelling(displayText: string, viewOptions: ViewOptions | undefined): string;
 
 // @public
@@ -659,8 +620,6 @@ export interface UsjLocation {
 
 // @public
 export interface UsjNodeOptions extends NodeOptions {
-    // @deprecated
-    addMissingComments?: AddMissingComments;
     chapterVerseSeparator?: string;
     crossRefCallers?: string[];
     defaultCrossRefCaller?: string;
