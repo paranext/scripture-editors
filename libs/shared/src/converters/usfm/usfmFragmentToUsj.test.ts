@@ -2031,11 +2031,7 @@ describe("PT9 unknown-marker handling", () => {
     ]);
   });
 
-  it("keeps an unterminated suffix-convention z-milestone literal; other z-markers resolve as unknown", () => {
-    // zmsc-s is on MilestoneNode's explicit list (-s/-e suffix convention): malformed milestone.
-    expect(usfmFragmentToUsjContent("\\p one \\zmsc-s two")).toEqual([
-      { type: "para", marker: "p", content: ["one \\zmsc-s two"] },
-    ]);
+  it("resolves a z-marker the stylesheet lacks as unknown, not as a milestone", () => {
     // zfoo matches only the generic z-prefix wildcard: unknown resolution, not milestone.
     expect(usfmFragmentToUsjContent("\\p one \\zfoo two")).toEqual([
       { type: "para", marker: "p", content: ["one "] },

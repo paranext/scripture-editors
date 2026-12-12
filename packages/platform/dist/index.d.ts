@@ -6,8 +6,7 @@
  * This package provides a Scripture editor React component that works on USJ Scripture data.
  * Please note:
  * - This is an [uncontrolled React component](https://react.dev/learn/sharing-state-between-components#controlled-and-uncontrolled-components).
- * - Use the `<Editorial />` component for an editor without commenting features.
- * - Use the `<Marginal />` component for an editor with comments (comments appear in the margin).
+ * - The editor component is `<Editorial />`.
  *
  * The editor component is for editing Scripture text with these features:
  * - USJ editor with USX support
@@ -16,9 +15,6 @@
  * - Cut, copy, paste, paste as plain text - context menu and keyboard shortcuts
  * - Format block type - change `<para>` markers. The current implementation is a proof-of-concept and doesn't have all the markers available yet.
  * - Insert markers - type '\\' (backslash - configurable to another key) for a marker menu. If text is selected first the marker will apply to the selection if possible, e.g. use '\\wj' to "red-letter" selected text.
- * - Add comments to selected text, reply in comment threads, delete comments and threads.
- *   - To enable comments use the `<Marginal />` editor component (comments appear in the margin).
- *   - To use the editor without comments use the `<Editorial />` component.
  * - Add and remove different types of annotations. Style the different annotations types with CSS, e.g. style a spelling annotation with a red squiggly underline.
  * - Get and set the cursor location or selection range.
  * - Specify `textDirection` as `"ltr"`, `"rtl"`, or `"auto"` (`"auto"` is unlikely to be useful for minority languages).
@@ -37,17 +33,6 @@ import { RefObject } from "react";
 import { SerializedVerseRef } from "@sillsdev/scripture";
 import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import type { UsjDocumentLocation } from "@eten-tech-foundation/scripture-utilities";
-
-/**
- * A function type that adds missing comments to a USJ document.
- *
- * @param usjCommentIds - An array of comment IDs from the incoming USJ document.
- *
- * @deprecated Use of this method is deprecated. Consider managing missing comments through
- *   application state or other mechanisms instead.
- * @public
- */
-export declare type AddMissingComments = (usjCommentIds: string[]) => void;
 
 /**
  * Represents the range of an annotation within a USJ document, defined by a start and end location.
@@ -102,33 +87,6 @@ export declare enum CategoryType {
   PeripheralMaterials = "PeripheralMaterials",
   Uncategorized = "Uncategorized",
 }
-
-/**
- * Represents a single comment in a thread.
- *
- * @public
- */
-export declare interface CommentBase {
-  /** The author of the comment. */
-  author: string;
-  /** The content of the comment. */
-  content: string;
-  /** Whether the comment has been deleted. */
-  deleted: boolean;
-  /** Unique identifier for the comment. */
-  id: string;
-  /** Timestamp when the comment was created. */
-  timeStamp: number;
-  /** The type of this object, always "comment". */
-  type: "comment";
-}
-
-/**
- * Represents a list of comments and threads.
- *
- * @public
- */
-export declare type Comments = (Thread | CommentBase)[];
 
 /**
  * Options for {@link EditorRef.commitTypedMarker}.
@@ -472,10 +430,8 @@ export declare interface EditorRef {
    * history are untouched. Settling is uniform: a half-typed `|stuf` settles to literal content,
    * because that is what those bytes mean to anything that parses them.
    *
-   * Annotations are never part of it; a comment's `zmsc` milestones cover only the text it holds,
-   * never display bytes (an attribute value is a string, and a glyph or verse number has no place
-   * for a milestone). A host that needs such an annotation again after `setUsj` re-applies it from
-   * its own anchor.
+   * Annotations are never part of it. A host that needs an annotation again after `setUsj`
+   * re-applies it from its own anchor.
    */
   getUsj(): Usj | undefined;
   /**
@@ -666,8 +622,7 @@ export declare interface EditorRef {
    *
    * @returns the selection location or range, or `undefined` only when there is no text selection
    *   (none, or a selected paragraph marker — see {@link EditorRef.getSelectedParaMarker}) — never
-   *   because a position could not be expressed. The json-path in the selection assumes no
-   *   comment Milestone nodes are present in the USJ.
+   *   because a position could not be expressed.
    */
   getSelection(): SelectionRange | undefined;
   /**
@@ -701,8 +656,7 @@ export declare interface EditorRef {
    * same as outbound, each end of a range on its own. A position basis the live tree has moved on
    * from is rebuilt (and the rebuild logged as an error), never refused.
    *
-   * @param selection - A selection location or range. The json-path in the selection assumes no
-   *   comment Milestone nodes are present in the USJ.
+   * @param selection - A selection location or range.
    */
   setSelection(selection: SelectionRange): void;
   /**
@@ -804,12 +758,9 @@ export declare interface EditorRef {
    * way. A redo replays it the same way: after an undo, a set or removal the host makes is undone
    * again by a redo, silently. A host re-applies its own annotations on the next change, after an
    * undo or a redo as after a reload:
-   * setting the ones it holds and removing any it no longer holds. A
-   * comment the user adds or deletes in `Marginal`'s comment panel is not set through this method:
-   * it is the user's own edit, an undo step of its own.
+   * setting the ones it holds and removing any it no longer holds.
    *
-   * @param selection - An annotation range containing the start and end location. The json-path
-   *   in an annotation location assumes no comment Milestone nodes are present in the USJ.
+   * @param selection - An annotation range containing the start and end location.
    * @param type - Type of the annotation.
    * @param id - ID of the annotation.
    * @param callbacks - Optional click / removal / hover handlers. Each is independently
@@ -1709,71 +1660,6 @@ export declare interface LoggerBasic {
   debug(...params: any[]): void;
 }
 
-/**
- * Scripture Editor for USJ with comments in the margin. Created for use in [Platform](https://platform.bible).
- * @see https://github.com/usfm-bible/tcdocs/blob/usj/grammar/usj.js
- *
- * @param ref - Forward reference for the editor.
- * @param defaultUsj - Initial Scripture data in USJ format.
- * @param scrRef - Scripture reference that links the general cursor location in the
- *   Scripture.
- * @param onScrRefChange - Callback function when the Scripture reference changes in the
- *   editor as the cursor moves.
- * @param onSelectionChange - Callback function when the cursor selection changes.
- * @param onCommentChange - Callback function when comments have changed.
- * @param onUsjChange - Callback function when USJ Scripture data has changed.
- * @param options - Options to configure the editor.
- * @param logger - Logger instance.
- * @returns the editor element.
- *
- * @deprecated Marginal will be removed in a future release. Prefer {@link Editorial}.
- * @public
- */
-export declare const Marginal: ForwardRefExoticComponent<
-  MarginalProps<LoggerBasic> & RefAttributes<MarginalRef>
->;
-
-/**
- * Props for the Marginal component that extends EditorProps with additional functionality for
- * handling comments and USJ Scripture data changes.
- *
- * @deprecated {@link Marginal} is deprecated. It will be removed in a future release.
- * @public
- */
-export declare interface MarginalProps<TLogger extends LoggerBasic> extends Omit<
-  EditorProps<TLogger>,
-  "onUsjChange"
-> {
-  /** Callback function when comments have changed. */
-  onCommentChange?: (comments: Comments | undefined) => void;
-  /**
-   * Callback function when USJ Scripture data has changed. Called as
-   * {@link EditorProps.onUsjChange} is, with `usj` SETTLED and `ops` and `insertedNodeKey` LIVE,
-   * plus the current comments.
-   */
-  onUsjChange?: (
-    usj: Usj,
-    comments: Comments | undefined,
-    ops?: DeltaOp[],
-    source?: DeltaSource,
-    insertedNodeKey?: string,
-  ) => void;
-  /** Container ref for the show comments button - overrides internal toolbarEndRef if provided. */
-  showCommentsContainerRef?: RefObject<HTMLElement | null> | null;
-}
-
-/**
- * Forward reference for the editor.
- *
- * @deprecated {@link Marginal} is deprecated. It will be removed in a future release.
- *   Migrate to {@link Editorial}.
- * @public
- */
-export declare interface MarginalRef extends EditorRef {
-  /** Set the comments to accompany USJ Scripture. */
-  setComments?(comments: Comments): void;
-}
-
 /** @public */
 export declare interface Marker {
   category: CategoryType;
@@ -2228,22 +2114,6 @@ export declare type StyleType = "paragraph" | "character" | "note" | "milestone"
 export declare type TextDirection = "ltr" | "rtl" | "auto";
 
 /**
- * Represents a thread of comments, typically attached to a quote.
- *
- * @public
- */
-export declare interface Thread {
-  /** Array of comments in the thread. */
-  comments: CommentBase[];
-  /** Unique identifier for the thread. */
-  id: string;
-  /** The quoted text to which the thread is attached. */
-  quote: string;
-  /** The type of this object, always "thread". */
-  type: "thread";
-}
-
-/**
  * Respells the no-break spaces in text a host takes from the editor's display — a DOM selection or
  * an element's `textContent`, for a copy or a search — the way the project's USFM spells them.
  * Standard view shows a stored no-break space in body text as `~` while
@@ -2452,12 +2322,6 @@ export declare interface UsjNodeOptions extends NodeOptions {
   defaultCrossRefCaller?: string;
   /** Note caller click handler method. */
   noteCallerOnClick?: NoteCallerOnClick;
-  /**
-   * Method to add missing comments.
-   * @deprecated Use of this method is deprecated. Consider managing missing comments through
-   *   application state or other mechanisms instead.
-   */
-  addMissingComments?: AddMissingComments;
   /**
    * Additional marker names to treat as valid, beyond the built-in USFM lists. This prevents
    * "Unexpected <kind> marker" warnings when loading documents that use them. Applied to char,

@@ -11,6 +11,7 @@
  *
  * Standard view only — the marker-edit engine that settles a scope runs in no other view.
  */
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 import { isViewEnabled, mountInPaneRow, rowsInEnabledViews } from "../editorViews.test-helpers";
 import {
   mountExpandedNoteEditor,
@@ -49,7 +50,6 @@ import {
   $isParaNode,
   $isTypedMarkNode,
   $wrapSelectionInTypedMarkNode,
-  COMMENT_MARK_TYPE,
   getMarker as bundledGetMarker,
   getPendedDisplayOwners,
   NBSP,
@@ -98,11 +98,6 @@ function treeHas(lexical: LexicalEditor, predicate: (node: LexicalNode) => boole
   });
 }
 
-/** `EditorRef.setAnnotation` prefixes the host's type; the tree carries the prefixed one. */
-function markType(type: string): string {
-  return `external-${type}`;
-}
-
 const body = "alpha bravo charlie";
 /** `bravo` alone, as an annotation range over the first paragraph's only text item. */
 const bravoRange: AnnotationRange = {
@@ -148,7 +143,7 @@ describe("an annotation inside a settling paragraph", () => {
     // The settle really happened: the typed literal is a char span now.
     expect(treeHas(mounted.lexical, $isCharNode)).toBe(true);
     expect(annotatedText(mounted.lexical)).toEqual(["bravo"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
   });
 
   it("never tells the host its annotation was destroyed", async () => {
@@ -195,13 +190,13 @@ describe("an annotation inside a settling paragraph", () => {
     const mounted = await mountWithAnnotatedBravo();
     await annotate(mounted, bravoRange, "2");
     // Both ids share ONE mark node, so the carry has to re-wrap the same bytes twice.
-    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [markType("test")]: ["1", "2"] }]);
+    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1", "2"] }]);
 
     await typeOver(mounted.lexical, literalHost, withLiteral);
     settleByBlurAndCommit(mounted);
 
     expect(annotatedText(mounted.lexical)).toEqual(["bravo"]);
-    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [markType("test")]: ["1", "2"] }]);
+    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1", "2"] }]);
   });
 
   it("carries an annotation whose bytes became a char span onto its glyphs and its content", async () => {
@@ -225,7 +220,7 @@ describe("an annotation inside a settling paragraph", () => {
     // ends of the carry resolve to the same position. Wrapping a collapsed range would mark the
     // text in FRONT of it instead, so the carry refuses. A host cannot address those two spaces \u2014
     // the settled document it reads has already collapsed them \u2014 so the mark is wrapped straight
-    // over the live range, the shape an in-editor surface such as `CommentPlugin` creates.
+    // over the live range.
     const mounted = await mountStandardViewEditor(twoParaUsj(["alpha   bravo charlie"]));
     await act(async () => {
       mounted.lexical.update(() => {
@@ -233,7 +228,7 @@ describe("an annotation inside a settling paragraph", () => {
         const selection = $createRangeSelection();
         selection.anchor.set(text.getKey(), 6, "text");
         selection.focus.set(text.getKey(), 8, "text");
-        $wrapSelectionInTypedMarkNode(selection, markType("test"), "1");
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "1");
       });
       await Promise.resolve();
     });
@@ -259,8 +254,8 @@ describe("an annotation inside a settling paragraph", () => {
     expect(treeHas(mounted.lexical, $isCharNode)).toBe(true);
     expect(annotatedText(mounted.lexical)).toEqual(["alpha", "charlie"]);
     expect(annotatedIDs(mounted.lexical)).toEqual([
-      { [markType("test")]: ["start"] },
-      { [markType("test")]: ["end"] },
+      { [TEST_MARK_TYPE]: ["start"] },
+      { [TEST_MARK_TYPE]: ["end"] },
     ]);
   });
 });
@@ -320,7 +315,7 @@ describe("an annotation whose bytes include a preserved node", () => {
     // The note itself is preserved whole, so the annotation's own text is unchanged apart from
     // the literal that re-tokenized out of its tail.
     expect(annotatedText(mounted.lexical)[0]).toContain("bravo");
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
   });
 });
 
@@ -410,7 +405,7 @@ describe.each(noteContentViews)("an annotation inside settling note content ($vi
       treeHas(mounted.lexical, (node) => $isNoteNode(node) && node.getChildren().some($isCharNode)),
     ).toBe(true);
     expect(annotatedText(mounted.lexical)).toEqual(["bravo"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
   });
 
   it("never tells the host its annotation was destroyed", async () => {
@@ -439,45 +434,7 @@ function caretAt(lexical: LexicalEditor): string | undefined {
   });
 }
 
-describe("a comment mark in a settling paragraph", () => {
-  it("carries the comment without moving the caret out of the paragraph the user is in", async () => {
-    // A comment mark is the one type whose wrap collapses the document selection onto itself
-    // (`$wrapSelectionInTypedMarkNode`'s COMMENT_MARK_TYPE branch). Settling a paragraph the caret
-    // has already LEFT must not drag it back: the caret restore deliberately does nothing when the
-    // caret was parked outside the rebuilt scope, so nothing downstream would undo it.
-    const mounted = await mountStandardViewEditor(twoParaUsj([body]));
-    // The shape `CommentPlugin` creates: a reserved-type mark wrapped straight over a text range.
-    await act(async () => {
-      mounted.lexical.update(() => {
-        const text = $textContaining(body);
-        const selection = $createRangeSelection();
-        selection.anchor.set(text.getKey(), body.indexOf("bravo"), "text");
-        selection.focus.set(text.getKey(), body.indexOf("bravo") + "bravo".length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
-      });
-      await Promise.resolve();
-    });
-    expect(annotatedText(mounted.lexical)).toEqual(["bravo"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
-
-    await typeOver(mounted.lexical, literalHost, withLiteral);
-    // Moving the caret into the other paragraph is what settles the one it left.
-    await act(async () => {
-      mounted.lexical.update(() => {
-        $textContaining("depart here").select(2, 2);
-      });
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(treeHas(mounted.lexical, $isCharNode)).toBe(true);
-    expect(annotatedText(mounted.lexical)).toEqual(["bravo"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
-    expect(caretAt(mounted.lexical)).toBe("depart here@2");
-  });
-});
-
-describe("a comment mark over typed attribute bytes the settle re-spells away", () => {
+describe("an annotation mark over typed attribute bytes the settle re-spells away", () => {
   it("is dropped, never moved onto the bytes around them", async () => {
     // `|lemma="grace"` typed after a `\w` span's word settles to the bare default `|grace`, so
     // the typed `lemma="` has no settled bytes at all: both ends of a mark over it snap to the
@@ -498,8 +455,7 @@ describe("a comment mark over typed attribute bytes the settle re-spells away", 
     });
     expect(getPendedDisplayOwners(mounted.lexical)?.size ?? 0).toBeGreaterThan(0);
 
-    // The shape `CommentPlugin` creates, over `lemma="` alone, with the caret back at the end of
-    // what was typed.
+    // A mark over `lemma="` alone, with the caret back at the end of what was typed.
     await act(async () => {
       mounted.lexical.update(() => {
         const text = $textContaining(typed);
@@ -507,7 +463,7 @@ describe("a comment mark over typed attribute bytes the settle re-spells away", 
         const selection = $createRangeSelection();
         selection.anchor.set(text.getKey(), start, "text");
         selection.focus.set(text.getKey(), start + 'lemma="'.length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
         const tail = $textContaining('grace"');
         tail.select(tail.getTextContentSize(), tail.getTextContentSize());
       });
@@ -558,7 +514,7 @@ describe("a comment mark over typed attribute bytes the settle re-spells away", 
           const selection = $createRangeSelection();
           selection.anchor.set(text.getKey(), from, "text");
           selection.focus.set(text.getKey(), to, "text");
-          $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, id);
+          $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, id);
         };
         const attribute = content.indexOf("lemma=");
         // The later range first, so the earlier one's offsets still address the same node.
@@ -573,11 +529,7 @@ describe("a comment mark over typed attribute bytes the settle re-spells away", 
     // The mark over `grace|` keeps its word; the settled `|` is the attribute run's own display
     // byte, which a mark never splits off.
     expect(annotatedText(mounted.lexical)).toEqual(["grace"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
-    // `getUsj()` writes a comment mark as a milestone pair carrying its id.
-    const usj = JSON.stringify(mounted.ref.current?.getUsj());
-    expect(usj).toContain('"c1"');
-    expect(usj).not.toContain('"c2"');
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["c1"] }]);
     expect(displayAnnotated(mounted.lexical)).toEqual({ c1: ["|"] });
   });
 });
@@ -644,7 +596,7 @@ describe("an annotation that begins on a preserved node", () => {
     // The note is preserved whole across the splice, and the mark it started on still holds it —
     // its placeholder byte cannot express a position in front of it, so the run is pulled back in.
     expect(annotatedText(mounted.lexical)).toEqual(before);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
   });
 
   it("carries two annotations that begin on the same note", async () => {
@@ -673,14 +625,14 @@ describe("an annotation that begins on a preserved node", () => {
     const before = annotatedText(mounted.lexical);
     expect(before).toHaveLength(1);
     expect(before[0]).toContain("note body");
-    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [markType("test")]: ["1", "2"] }]);
+    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1", "2"] }]);
 
     await typeOver(mounted.lexical, literalHost, withLiteral);
     settleByBlurAndCommit(mounted);
 
     expect(treeHas(mounted.lexical, $isCharNode)).toBe(true);
     expect(annotatedText(mounted.lexical)).toEqual(before);
-    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [markType("test")]: ["1", "2"] }]);
+    expect(annotatedIDSets(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1", "2"] }]);
   });
 
   it("still wraps a note it holds alone once the paragraph settles", async () => {
@@ -695,7 +647,7 @@ describe("an annotation that begins on a preserved node", () => {
       "1",
       onRemove,
     );
-    // The shape a comment on nothing but a footnote leaves: move the note into the mark, then the
+    // The shape a mark over nothing but a footnote leaves: move the note into the mark, then the
     // mark's own text back out of it.
     await act(async () => {
       mounted.lexical.update(() => {
@@ -721,7 +673,7 @@ describe("an annotation that begins on a preserved node", () => {
     // Both ends of a mark over nothing but a preserved node anchor just past it, so there is no
     // byte range to re-wrap; the node itself, which the splice carries across whole, is the range.
     expect(annotatedText(mounted.lexical)).toEqual(before);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
     expect(
       treeHas(
         mounted.lexical,
@@ -869,7 +821,7 @@ describe("an annotation that begins with a whole char span", () => {
       ],
     });
     expect(annotatedIDs(mounted.lexical)).toEqual(
-      annotatedText(mounted.lexical).map(() => ({ [markType("test")]: ["1"] })),
+      annotatedText(mounted.lexical).map(() => ({ [TEST_MARK_TYPE]: ["1"] })),
     );
   });
 });
@@ -955,7 +907,7 @@ describe("an annotation that ends with a whole char span, through its closer", (
         selection.anchor.set($textContaining("start").getKey(), 2, "text");
         const para = span.getParentOrThrow();
         selection.focus.set(para.getKey(), span.getIndexWithinParent() + 1, "element");
-        $wrapSelectionInTypedMarkNode(selection, markType("test"), "1");
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "1");
       });
       await Promise.resolve();
     });
@@ -1035,10 +987,8 @@ describe("an annotation over nothing but a footnote that ends a char span", () =
     });
   }
 
-  it.each<[string, string]>([
-    ["a host annotation", markType("test")],
-    ["a comment", COMMENT_MARK_TYPE],
-  ])("still holds exactly the note when %s's paragraph settles elsewhere", async (_label, type) => {
+  it("still holds exactly the note when its paragraph settles elsewhere", async () => {
+    const type = TEST_MARK_TYPE;
     const onRemove: Mock<TypedMarkOnRemove> = vi.fn();
     const mounted = await mountStandardViewEditor(
       twoParaUsj(["start ", wordWithNote, " end words"]),
@@ -1063,7 +1013,7 @@ describe("an annotation over nothing but a footnote that ends a char span", () =
     expect(displayAnnotated(mounted.lexical)).toEqual({});
     expect(onRemove).not.toHaveBeenCalled();
     const settled = mounted.ref.current?.getUsj();
-    expect(JSON.stringify(settled).includes('"sid":"1"')).toBe(type === COMMENT_MARK_TYPE);
+    expect(JSON.stringify(settled)).not.toContain('"sid":"1"');
     expect(pending).toEqual(settled);
   });
 
@@ -1092,7 +1042,7 @@ describe("an annotation over nothing but a footnote that ends a char span", () =
       });
       await Promise.resolve();
     });
-    expect(idsOnTheNote(mounted.lexical)).toEqual({ [markType("test")]: ["1"] });
+    expect(idsOnTheNote(mounted.lexical)).toEqual({ [TEST_MARK_TYPE]: ["1"] });
     const before = annotatedText(mounted.lexical);
     expect(before[0]).not.toContain("word");
 
@@ -1103,7 +1053,7 @@ describe("an annotation over nothing but a footnote that ends a char span", () =
       true,
     );
     expect(annotatedText(mounted.lexical)).toEqual(before);
-    expect(idsOnTheNote(mounted.lexical)).toEqual({ [markType("test")]: ["1"] });
+    expect(idsOnTheNote(mounted.lexical)).toEqual({ [TEST_MARK_TYPE]: ["1"] });
     expect(onRemove).not.toHaveBeenCalled();
   });
 });
@@ -1200,9 +1150,9 @@ describe("settled reads while a marker edit is pending beside annotations", () =
       ],
     });
     expect(annotatedIDSets(mounted.lexical)).toEqual([
-      { [markType("test")]: ["A"] },
-      { [markType("test")]: ["A", "B"] },
-      { [markType("test")]: ["B"] },
+      { [TEST_MARK_TYPE]: ["A"] },
+      { [TEST_MARK_TYPE]: ["A", "B"] },
+      { [TEST_MARK_TYPE]: ["B"] },
     ]);
     expect(onRemoveA).not.toHaveBeenCalled();
     expect(onRemoveB).not.toHaveBeenCalled();
@@ -1237,7 +1187,7 @@ describe("settled reads while a marker edit is pending beside annotations", () =
   });
 });
 
-describe("a comment mark in a chapter's settle region", () => {
+describe("an annotation mark in a chapter's settle region", () => {
   /** A chapter beside an unclosed `\ca` span: unclosed, the span does not fold onto the chapter,
    * so it stays content inside the region the chapter's rebuild replaces. */
   const unfoldedCaUsj: Usj = {
@@ -1260,7 +1210,7 @@ describe("a comment mark in a chapter's settle region", () => {
         const selection = $createRangeSelection();
         selection.anchor.set(text.getKey(), start, "text");
         selection.focus.set(text.getKey(), start + "alt".length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
         const chapter = $getRoot().getChildren().find($isChapterNode);
         const glyph = chapter && $chapterGlyphTextNode(chapter);
         if (!glyph) throw new Error("expected the chapter glyph text");
@@ -1275,17 +1225,13 @@ describe("a comment mark in a chapter's settle region", () => {
     const settled = mounted.ref.current?.getUsj();
 
     expect(annotatedText(mounted.lexical)).toEqual(["alt"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["c1"] }]);
     expect((settled?.content[1] as MarkerObject | undefined)?.number).toBe("2");
     expect(settled?.content[2]).toEqual({
       type: "char",
       marker: "ca",
       closed: "false",
-      content: [
-        { type: "ms", marker: "zmsc-s", sid: "c1" },
-        "alt",
-        { type: "ms", marker: "zmsc-e", eid: "c1" },
-      ],
+      content: ["alt"],
     });
     expect(pending).toEqual(settled);
   });
@@ -1311,7 +1257,7 @@ describe("a comment mark in a chapter's settle region", () => {
         const selection = $createRangeSelection();
         selection.anchor.set(text.getKey(), start, "text");
         selection.focus.set(text.getKey(), start + "alt".length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
         const chapter = $getRoot().getChildren().find($isChapterNode);
         const glyph = chapter && $chapterGlyphTextNode(chapter);
         if (!glyph) throw new Error("expected the chapter glyph text");
@@ -1326,8 +1272,7 @@ describe("a comment mark in a chapter's settle region", () => {
     const settled = mounted.ref.current?.getUsj();
 
     expect(annotatedText(mounted.lexical)).toEqual(["alt"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
-    expect(JSON.stringify(settled)).toContain('{"type":"ms","marker":"zmsc-s","sid":"c1"},"alt"');
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["c1"] }]);
     expect(pending).toEqual(settled);
   });
 });
@@ -1354,8 +1299,8 @@ describe("an annotation on the `\\id` line's text", () => {
     end: { jsonPath: contentPath([0, 0]), offset: "Genesis".length },
   };
 
-  /** Wrap `text` in a comment mark carrying `id`, as the comment thread does. */
-  async function commentOn(mounted: Mounted, text: string, id: string): Promise<void> {
+  /** Wrap `text` in an annotation mark carrying `id`. */
+  async function markOn(mounted: Mounted, text: string, id: string): Promise<void> {
     await act(async () => {
       mounted.lexical.update(() => {
         const node = $textContaining(text);
@@ -1363,7 +1308,7 @@ describe("an annotation on the `\\id` line's text", () => {
         const selection = $createRangeSelection();
         selection.anchor.set(node.getKey(), start, "text");
         selection.focus.set(node.getKey(), start + text.length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, id);
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, id);
       });
       await Promise.resolve();
     });
@@ -1393,31 +1338,9 @@ describe("an annotation on the `\\id` line's text", () => {
 
     expect(lineHasCharSpan(mounted.lexical)).toBe(true);
     expect(annotatedText(mounted.lexical)).toEqual(["Genesis"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
     expect(onRemove).not.toHaveBeenCalled();
     expect(pending).toEqual(mounted.ref.current?.getUsj());
-  });
-
-  it("carries a comment on the line's text, and getUsj() while pending agrees", async () => {
-    const mounted = await mountStandardViewEditor(bookLineUsj(["Genesis book"]));
-    await commentOn(mounted, "Genesis", "c1");
-
-    await typeOver(mounted.lexical, " book", " book \\nd x\\nd*");
-    expect(getPendedDisplayOwners(mounted.lexical)?.size ?? 0).toBeGreaterThan(0);
-    const pending = mounted.ref.current?.getUsj();
-    settleByBlurAndCommit(mounted);
-    const settled = mounted.ref.current?.getUsj();
-
-    expect(annotatedText(mounted.lexical)).toEqual(["Genesis"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
-    expect(settledLine(settled)).toEqual([
-      { type: "ms", marker: "zmsc-s", sid: "c1" },
-      "Genesis",
-      { type: "ms", marker: "zmsc-e", eid: "c1" },
-      " book ",
-      { type: "char", marker: "nd", content: ["x"] },
-    ]);
-    expect(pending).toEqual(settled);
   });
 
   it("carries marks on the line and on the paragraph the unknown-split rejoin folds into it", async () => {
@@ -1428,7 +1351,7 @@ describe("an annotation on the `\\id` line's text", () => {
       bookLineUsj(["Genesis book"], [{ type: "para", marker: "ndd", content: ["more text"] }]),
     );
     await annotate(mounted, genesisRange, "1", onRemove);
-    await commentOn(mounted, "text", "c2");
+    await markOn(mounted, "text", "c2");
     expect(annotatedText(mounted.lexical)).toEqual(["Genesis", "text"]);
 
     await act(async () => {
@@ -1452,8 +1375,8 @@ describe("an annotation on the `\\id` line's text", () => {
     ).toEqual(["id", "c", "p"]);
     expect(annotatedText(mounted.lexical)).toEqual(["Genesis", "text"]);
     expect(annotatedIDs(mounted.lexical)).toEqual([
-      { [markType("test")]: ["1"] },
-      { [COMMENT_MARK_TYPE]: ["c2"] },
+      { [TEST_MARK_TYPE]: ["1"] },
+      { [TEST_MARK_TYPE]: ["c2"] },
     ]);
     expect(settledLine(settled)).toEqual([
       "Genesis book ",
@@ -1461,21 +1384,16 @@ describe("an annotation on the `\\id` line's text", () => {
         type: "char",
         marker: "nd",
         closed: "false",
-        content: [
-          "more ",
-          { type: "ms", marker: "zmsc-s", sid: "c2" },
-          "text",
-          { type: "ms", marker: "zmsc-e", eid: "c2" },
-        ],
+        content: ["more text"],
       },
     ]);
     expect(onRemove).not.toHaveBeenCalled();
     expect(pending).toEqual(settled);
   });
 
-  it("carries a comment into the paragraph a block marker typed on the line starts", async () => {
+  it("carries a mark into the paragraph a block marker typed on the line starts", async () => {
     const mounted = await mountStandardViewEditor(bookLineUsj(["Genesis book"]));
-    await commentOn(mounted, "book", "c1");
+    await markOn(mounted, "book", "c1");
 
     await typeOver(mounted.lexical, "Genesis ", "Genesis \\p ");
     expect(getPendedDisplayOwners(mounted.lexical)?.size ?? 0).toBeGreaterThan(0);
@@ -1484,17 +1402,13 @@ describe("an annotation on the `\\id` line's text", () => {
     const settled = mounted.ref.current?.getUsj();
 
     expect(annotatedText(mounted.lexical)).toEqual(["book"]);
-    expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
+    expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["c1"] }]);
     expect(settled?.content.slice(0, 2)).toEqual([
       { type: "book", marker: "id", code: "GEN", content: ["Genesis "] },
       {
         type: "para",
         marker: "p",
-        content: [
-          { type: "ms", marker: "zmsc-s", sid: "c1" },
-          "book",
-          { type: "ms", marker: "zmsc-e", eid: "c1" },
-        ],
+        content: ["book"],
       },
     ]);
     expect(pending).toEqual(settled);
@@ -1515,7 +1429,7 @@ describe("an annotation on the `\\id` line's text", () => {
       });
       await Promise.resolve();
     });
-    expect(onRemove.mock.calls).toEqual([[markType("test"), "1", "destroyed", "Genesis"]]);
+    expect(onRemove.mock.calls).toEqual([[TEST_MARK_TYPE, "1", "destroyed", "Genesis"]]);
 
     await typeOver(mounted.lexical, " book", " book \\nd x\\nd*");
     settleByBlurAndCommit(mounted);
@@ -1523,50 +1437,6 @@ describe("an annotation on the `\\id` line's text", () => {
     expect(lineHasCharSpan(mounted.lexical)).toBe(true);
     expect(annotatedText(mounted.lexical)).toEqual([]);
     expect(onRemove).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("a comment mark after a declared transient literal", () => {
-  it("stays on its word in getUsj() while the literal is cut out of the settled document", async () => {
-    const mounted = await mountStandardViewEditor(twoParaUsj([body]));
-    await act(async () => {
-      mounted.lexical.update(() => {
-        const text = $textContaining(body);
-        const selection = $createRangeSelection();
-        selection.anchor.set(text.getKey(), body.indexOf("charlie"), "text");
-        selection.focus.set(text.getKey(), body.length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
-        // The wrap parks the caret on the comment; a declaration is anchored to the caret's node.
-        $textContaining("alpha").select("alpha".length, "alpha".length);
-      });
-      await Promise.resolve();
-    });
-    act(() => mounted.ref.current?.setTransientInput({ kind: "marker-literal", run: "\\q1" }));
-    // A palette's trigger typed after `alpha`, with the caret after it — the bytes the settled
-    // document leaves out, three characters IN FRONT of the mark.
-    await act(async () => {
-      mounted.lexical.update(() => {
-        const lead = $textContaining("alpha");
-        const typed = lead.getTextContent().replace("alpha", "alpha\\q1");
-        lead.setTextContent(typed);
-        lead.select("alpha\\q1".length, "alpha\\q1".length);
-      });
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    const settled = mounted.ref.current?.getUsj();
-
-    expect(settled?.content[2]).toEqual({
-      type: "para",
-      marker: "p",
-      content: [
-        "alpha bravo ",
-        { type: "ms", marker: "zmsc-s", sid: "c1" },
-        "charlie",
-        { type: "ms", marker: "zmsc-e", eid: "c1" },
-      ],
-    });
   });
 });
 
@@ -1628,8 +1498,8 @@ describe("annotations around a typed footnote literal", () => {
       expect(hasSettledNote(mounted.lexical)).toBe(true);
       expect(markShapes(mounted.lexical)).toEqual(["alpha", "charlie"]);
       expect(annotatedIDs(mounted.lexical)).toEqual([
-        { [markType("test")]: ["before"] },
-        { [markType("test")]: ["after"] },
+        { [TEST_MARK_TYPE]: ["before"] },
+        { [TEST_MARK_TYPE]: ["after"] },
       ]);
     });
 
@@ -1647,7 +1517,7 @@ describe("annotations around a typed footnote literal", () => {
       settleByBlurAndCommit(mounted);
 
       expect(markShapes(mounted.lexical)).toEqual(["bravo <note> charlie"]);
-      expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+      expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
     });
 
     it("lands a mark set on the pending note's content on that content once it settles", async () => {
@@ -1672,7 +1542,7 @@ describe("annotations around a typed footnote literal", () => {
       expect(hasSettledNote(mounted.lexical)).toBe(true);
       expect(annotatedText(mounted.lexical)).toEqual(["note"]);
       expect(marksAreInNotes(mounted.lexical)).toBe(true);
-      expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+      expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
     });
     it.each(noteContentViews)(
       "carries a mark in a note's content past a note literal typed there ($view)",
@@ -1701,12 +1571,12 @@ describe("annotations around a typed footnote literal", () => {
           ),
         ).toBe(true);
         expect(markShapes(mounted.lexical)).toEqual(["charlie"]);
-        expect(annotatedIDs(mounted.lexical)).toEqual([{ [markType("test")]: ["1"] }]);
+        expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["1"] }]);
       },
     );
   });
 
-  describe("comment marks", () => {
+  describe("marks wrapped in the editor", () => {
     /** Settle, and hand back `getUsj()` read while still pending and read after the settle. */
     function pendingAndSettledUsj(mounted: Mounted) {
       expect(getPendedDisplayOwners(mounted.lexical)?.size ?? 0).toBeGreaterThan(0);
@@ -1715,45 +1585,43 @@ describe("annotations around a typed footnote literal", () => {
       return { pending, settled: mounted.ref.current?.getUsj() };
     }
 
-    /** `fourWords` with a comment over `words`. */
-    async function mountWithComment(words: string): Promise<Mounted> {
+    /** `fourWords` with a mark over `words`. */
+    async function mountWithMark(words: string): Promise<Mounted> {
       const mounted = await mountStandardViewEditor(twoParaUsj([fourWords]));
       await act(async () => {
-        mounted.lexical.update(() => $wrapLive(words, COMMENT_MARK_TYPE, "c1"));
+        mounted.lexical.update(() => $wrapLive(words, TEST_MARK_TYPE, "c1"));
         await Promise.resolve();
       });
       expect(annotatedText(mounted.lexical)).toEqual([words]);
       return mounted;
     }
 
-    it("carries a comment after the literal, and getUsj() while pending agrees", async () => {
-      const mounted = await mountWithComment("charlie");
+    it("carries a mark after the literal, and getUsj() while pending agrees", async () => {
+      const mounted = await mountWithMark("charlie");
       await typeOver(mounted.lexical, " bravo ", ` bravo ${footnote} `);
 
       const { pending, settled } = pendingAndSettledUsj(mounted);
 
       expect(hasSettledNote(mounted.lexical)).toBe(true);
       expect(markShapes(mounted.lexical)).toEqual(["charlie"]);
-      expect(annotatedIDs(mounted.lexical)).toEqual([{ [COMMENT_MARK_TYPE]: ["c1"] }]);
-      expect(JSON.stringify(settled)).toContain('"sid":"c1"');
+      expect(annotatedIDs(mounted.lexical)).toEqual([{ [TEST_MARK_TYPE]: ["c1"] }]);
       expect(pending).toEqual(settled);
     });
 
-    it("carries a comment spanning the literal, and getUsj() while pending agrees", async () => {
-      const mounted = await mountWithComment("bravo charlie");
+    it("carries a mark spanning the literal, and getUsj() while pending agrees", async () => {
+      const mounted = await mountWithMark("bravo charlie");
       await typeOver(mounted.lexical, "bravo charlie", `bravo ${footnote} charlie`);
 
       const { pending, settled } = pendingAndSettledUsj(mounted);
 
       expect(markShapes(mounted.lexical)).toEqual(["bravo <note> charlie"]);
-      expect(JSON.stringify(settled)).toContain('"sid":"c1"');
       expect(pending).toEqual(settled);
     });
 
-    it("carries a comment on the literal's note content onto that content in the new note", async () => {
-      // A comment inside the literal splits it, so it cannot sit pending: the paragraph settles
+    it("carries a mark on the literal's note content onto that content in the new note", async () => {
+      // A mark inside the literal splits it, so it cannot sit pending: the paragraph settles
       // as the literal is typed around it.
-      const mounted = await mountWithComment("charlie");
+      const mounted = await mountWithMark("charlie");
       await typeOver(mounted.lexical, "alpha bravo ", "alpha \\f + \\ft ");
       await typeOver(mounted.lexical, " delta", " text\\f* delta");
       settleByBlurAndCommit(mounted);
@@ -1761,15 +1629,14 @@ describe("annotations around a typed footnote literal", () => {
       expect(hasSettledNote(mounted.lexical)).toBe(true);
       expect(annotatedText(mounted.lexical)).toEqual(["charlie"]);
       expect(marksAreInNotes(mounted.lexical)).toBe(true);
-      expect(JSON.stringify(mounted.ref.current?.getUsj())).toContain('"sid":"c1"');
     });
   });
 });
 
-describe("a comment mark across a leaf display owner and its attribute run", () => {
-  /** Wrap a comment from `startOffset` in the text holding `startNeedle` to `endOffset` in the text
-   * holding `endNeedle` — the shape `CommentPlugin` creates over a range crossing the owner. */
-  async function commentAcross(
+describe("an annotation mark across a leaf display owner and its attribute run", () => {
+  /** Wrap a mark from `startOffset` in the text holding `startNeedle` to `endOffset` in the text
+   * holding `endNeedle`, a range crossing the owner. */
+  async function markAcross(
     mounted: Mounted,
     [startNeedle, startOffset]: [string, number],
     [endNeedle, endOffset]: [string, number],
@@ -1779,26 +1646,18 @@ describe("a comment mark across a leaf display owner and its attribute run", () 
         const selection = $createRangeSelection();
         selection.anchor.set($textContaining(startNeedle).getKey(), startOffset, "text");
         selection.focus.set($textContaining(endNeedle).getKey(), endOffset, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
       });
       await Promise.resolve();
       await Promise.resolve();
     });
   }
 
-  /** The first paragraph's settled content with the comment's own `zmsc` milestones left out and
-   * the text on either side of each rejoined, so it reads as the document text the comment covers. */
-  function settledContentWithoutComments(mounted: Mounted): MarkerContent[] {
+  /** The first paragraph's settled content. */
+  function settledContent(mounted: Mounted): MarkerContent[] {
     const para = mounted.ref.current?.getUsj()?.content[2];
     if (typeof para !== "object" || !para.content) throw new Error("expected the first paragraph");
-    const out: MarkerContent[] = [];
-    para.content.forEach((item) => {
-      if (typeof item === "object" && item.marker?.startsWith("zmsc")) return;
-      const last = out[out.length - 1];
-      if (typeof item === "string" && typeof last === "string") out[out.length - 1] = last + item;
-      else out.push(item);
-    });
-    return out;
+    return para.content;
   }
 
   /** The first paragraph's content items of `type`, in the settled document. */
@@ -1817,14 +1676,10 @@ describe("a comment mark across a leaf display owner and its attribute run", () 
     );
     expect(settledItems(mounted, "ms").filter((ms) => ms.marker === "qt-s")).toEqual([quote]);
 
-    await commentAcross(mounted, ["said to him", 5], ["What is truth", 5]);
+    await markAcross(mounted, ["said to him", 5], ["What is truth", 5]);
 
     expect(annotatedText(mounted.lexical)).toEqual(["to him ", " What"]);
-    expect(settledContentWithoutComments(mounted)).toEqual([
-      "said to him ",
-      quote,
-      " What is truth?",
-    ]);
+    expect(settledContent(mounted)).toEqual(["said to him ", quote, " What is truth?"]);
 
     await typeOver(mounted.lexical, " is truth?", " is truth? \\nd LORD\\nd*");
     settleByBlurAndCommit(mounted);
@@ -1832,8 +1687,8 @@ describe("a comment mark across a leaf display owner and its attribute run", () 
     expect(treeHas(mounted.lexical, $isCharNode)).toBe(true);
     expect(settledItems(mounted, "ms").filter((ms) => ms.marker === "qt-s")).toEqual([quote]);
     expect(annotatedIDs(mounted.lexical)).toEqual([
-      { [COMMENT_MARK_TYPE]: ["c1"] },
-      { [COMMENT_MARK_TYPE]: ["c1"] },
+      { [TEST_MARK_TYPE]: ["c1"] },
+      { [TEST_MARK_TYPE]: ["c1"] },
     ]);
   });
 
@@ -1844,23 +1699,19 @@ describe("a comment mark across a leaf display owner and its attribute run", () 
     );
     expect(settledItems(mounted, "verse")).toEqual([verse]);
 
-    await commentAcross(mounted, ["in the beginning", 7], ["and the earth", 3]);
+    await markAcross(mounted, ["in the beginning", 7], ["and the earth", 3]);
 
     expect(annotatedText(mounted.lexical)).toEqual(["beginning ", "and"]);
-    // The text in front of the verse already ends in its space, so the comment's end beside the
+    // The text in front of the verse already ends in its space, so the mark's end beside the
     // verse must not add another.
-    expect(settledContentWithoutComments(mounted)).toEqual([
-      "in the beginning ",
-      verse,
-      "and the earth",
-    ]);
+    expect(settledContent(mounted)).toEqual(["in the beginning ", verse, "and the earth"]);
   });
 });
 
-describe("a comment mark across a paragraph boundary", () => {
-  /** Wrap a comment from `charlie` in the first paragraph to the end of `depart` in the second —
+describe("an annotation mark across a paragraph boundary", () => {
+  /** Wrap a mark from `charlie` in the first paragraph to the end of `depart` in the second —
    * the selection running backward (anchor after focus) when `backward`. */
-  async function commentAcrossParagraphs(backward = false): Promise<Mounted> {
+  async function markAcrossParagraphs(backward = false): Promise<Mounted> {
     const mounted = await mountStandardViewEditor(twoParaUsj([body]));
     await act(async () => {
       mounted.lexical.update(() => {
@@ -1869,7 +1720,7 @@ describe("a comment mark across a paragraph boundary", () => {
         const selection = $createRangeSelection();
         selection.anchor.set(...(backward ? end : start));
         selection.focus.set(...(backward ? start : end));
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+        $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
       });
       await Promise.resolve();
       await Promise.resolve();
@@ -1878,7 +1729,7 @@ describe("a comment mark across a paragraph boundary", () => {
   }
 
   it("leaves the next paragraph's separator out of the mark and adds no space", async () => {
-    const mounted = await commentAcrossParagraphs();
+    const mounted = await markAcrossParagraphs();
 
     const paragraphText = (index: number): string => {
       const para = mounted.ref.current?.getUsj()?.content[index];
@@ -1897,12 +1748,12 @@ describe("a comment mark across a paragraph boundary", () => {
     expect(annotatedText(mounted.lexical)).toEqual(["charlie", "depart"]);
   });
 
-  it("reports both ends of a backward selection ending at a comment that opens on presentation text", async () => {
+  it("reports both ends of a backward selection ending at a mark that opens on presentation text", async () => {
     // `\nd \+wj God\+wj*\nd*`: the span's content starts with a nested span, so its opener is
     // followed by a standalone NBSP spacer — presentation text. The wrap keeps that spacer out of
-    // a comment, but a mark can still arrive around it from elsewhere (a collaborator's update, a
-    // saved state), so the comment is built here directly: a caret at its start sits on
-    // presentation text that opens a mark.
+    // a mark, but a mark can still arrive around it from elsewhere (a collaborator's update, a
+    // saved state), so the mark is built here directly: a caret at its start sits on presentation
+    // text that opens a mark.
     const wj: MarkerObject = { type: "char", marker: "wj", content: ["God"] };
     const nd: MarkerObject = { type: "char", marker: "nd", content: [wj] };
     const mounted = await mountStandardViewEditor(twoParaUsj(["the ", nd, " made"]));
@@ -1911,18 +1762,18 @@ describe("a comment mark across a paragraph boundary", () => {
         const spacer = $textContaining("\\nd").getNextSibling();
         const nested = spacer?.getNextSibling();
         if (!spacer || !nested) throw new Error("expected the spacer and the nested span");
-        const comment = $createTypedMarkNode({ [COMMENT_MARK_TYPE]: ["c1"] });
-        spacer.insertBefore(comment);
-        comment.append(spacer, nested);
+        const mark = $createTypedMarkNode({ [TEST_MARK_TYPE]: ["c1"] });
+        spacer.insertBefore(mark);
+        mark.append(spacer, nested);
       });
       await Promise.resolve();
       await Promise.resolve();
     });
-    // Anchor in the second paragraph, focus on the comment's opening spacer: backward.
+    // Anchor in the second paragraph, focus on the mark's opening spacer: backward.
     await act(async () => {
       mounted.lexical.update(() => {
-        const [comment] = $marks();
-        const spacer = comment.getFirstChildOrThrow();
+        const [mark] = $marks();
+        const spacer = mark.getFirstChildOrThrow();
         const selection = $createRangeSelection();
         selection.anchor.set($textContaining("depart here").getKey(), "depart h".length, "text");
         selection.focus.set(spacer.getKey(), 0, "text");
@@ -1936,15 +1787,6 @@ describe("a comment mark across a paragraph boundary", () => {
     expect(mounted.ref.current?.getSelection()).toEqual({
       start: { jsonPath: contentPath([2, 1, 0]) },
       end: { jsonPath: contentPath([3, 0]), offset: "depart h".length },
-    });
-  });
-
-  it("reports a location for the caret a backward wrap leaves", async () => {
-    const mounted = await commentAcrossParagraphs(true);
-    expect(annotatedText(mounted.lexical)).toEqual(["charlie", "depart"]);
-    // The wrap collapses the caret onto the start of the last mark it made.
-    expect(mounted.ref.current?.getSelection()).toEqual({
-      start: { jsonPath: contentPath([3, 0]), offset: 0 },
     });
   });
 });

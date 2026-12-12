@@ -1523,10 +1523,10 @@ describe("paste normalization ($handlePasteForStandardView)", () => {
     // `$insertDataTransferForRichText` (`@lexical/clipboard`) takes its node-tree branch only for a
     // payload whose namespace matches THIS editor's, and falls through to the `text/html` DOM
     // import for every other one. So declining on the mere PRESENCE of the flavor hands a foreign
-    // payload — the `"Commenting"` editor `CommentPlugin.tsx` mounts in this same app writes one —
-    // to a path that runs none of this handler's byte rules: the `\\c`/`\\id` strip and the
-    // positional NBSP mapping. A `\\c` copied out of a comment box would reach the document and
-    // poison the save with a second chapter marker.
+    // payload — any other editor mounted in the same app writes one — to a path that runs none of
+    // this handler's byte rules: the `\\c`/`\\id` strip and the positional NBSP mapping. A `\\c`
+    // copied out of that editor would reach the document and poison the save with a second
+    // chapter marker.
     let text: TextNode;
     const { editor } = await testEnvironment(() => {
       const para = $createParaNode("p");
@@ -1537,7 +1537,7 @@ describe("paste normalization ($handlePasteForStandardView)", () => {
 
     const foreign = pasteEvent({
       "application/x-lexical-editor": JSON.stringify({
-        namespace: "Commenting",
+        namespace: "another-editor",
         nodes: [{ type: "text", text: "\\c 2 from a comment" }],
       }),
       "text/plain": "\\c 2 from a comment",

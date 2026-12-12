@@ -376,10 +376,10 @@ export interface PastePayload {
    * namespace-scoped: `$insertDataTransferForRichText` (`@lexical/clipboard`) takes the node-tree
    * branch only for `payload.namespace === editor._config.namespace` with a `nodes` array, and
    * falls through to the `text/html` DOM import for everything else. A payload written by a
-   * DIFFERENT Lexical editor — the `"Commenting"` editor `CommentPlugin.tsx` mounts in this same
-   * app writes one — is therefore FOREIGN here: answering true for it would make every claim stand
-   * aside for a path that runs none of this editor's byte rules, so a `\c` copied out of a comment
-   * box would reach the document unstripped.
+   * DIFFERENT Lexical editor — any other editor mounted in the same app — is therefore FOREIGN
+   * here: answering true for it would make every claim stand aside for a path that runs none of
+   * this editor's byte rules, so a `\c` copied out of that editor would reach the document
+   * unstripped.
    *
    * Deliberately NOT acted on here: the claims disagree about it on purpose — the in-note `\fp`
    * claim covers internal pastes (an internal multi-paragraph copy is exactly the split it

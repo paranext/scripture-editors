@@ -11,9 +11,8 @@
  * each caller share the one rule without importing another's.
  *
  * Milestone-name heuristic shared with the fragment tokenizer (`isMilestoneHeuristicName`): only
- * stylesheet-family milestone names (`\qt#-s/-e`, `\ts-s/-e`) plus annotation comment markers —
- * see its doc comment for why bare `ts`/`t-s`/`t-e` and the z-prefix wildcard are deliberately
- * excluded. Keeping one predicate here and in the tokenizer means Tier-1 kind guards and Tier-2
+ * stylesheet-family milestone names (`\qt#-s/-e`, `\ts-s/-e`) — see its doc comment for why bare
+ * `ts`/`t-s`/`t-e` and the z-prefix wildcard are deliberately excluded. Keeping one predicate here and in the tokenizer means Tier-1 kind guards and Tier-2
  * re-tokenization can never disagree about what is positionally a milestone.
  */
 
