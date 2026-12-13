@@ -125,8 +125,7 @@ export function $moveForwardOutOfEmptyVerse(): boolean {
  * The host is the verse marker's immediate next sibling, which `usj-nodes.css` relies on to draw the
  * caret right after the number (the `[data-caret-host]` rules).
  *
- * Unlike the arrow-driven `CursorHandler` placeholder system (perf-react), this hosts a *resting*
- * caret and is aware of verse markers, so it fits the platform editor's immutable verse numbers.
+ * The rule is aware of verse markers, so it fits the platform editor's immutable verse numbers.
  *
  * @returns Always `null`; this plugin renders no UI.
  */

@@ -61,9 +61,9 @@ Which revision paranext-core builds is pinned in its `dev-packages.json`, normal
    ```bash
    npm i -g nx
    ```
-4. Run one of the top level developer environments (see the **Nx Graph** below), e.g.:
+4. Run the developer environment (see the **Nx Graph** below):
    ```bash
-   nx dev perf-react
+   nx dev platform
    ```
 
 ## JavaScript Tool Manager
@@ -76,11 +76,9 @@ NOTE: there is a [known limitation using PNPM with Volta](https://docs.volta.sh/
 
 ## Nx Monorepo Build System
 
-| Source                              | Demo App              |
-| ----------------------------------- | --------------------- |
-| [perf-vanilla](/demos/perf-vanilla) | `nx dev perf-vanilla` |
-| [perf-react](/demos/perf-react)     | `nx dev perf-react`   |
-| [platform](/demos/platform)         | `nx dev platform`     |
+| Source                      | Demo App          |
+| --------------------------- | ----------------- |
+| [platform](/demos/platform) | `nx dev platform` |
 
 | Source                                | Package                                                                 |
 | ------------------------------------- | ----------------------------------------------------------------------- |
@@ -98,20 +96,16 @@ NOTE: there is a [known limitation using PNPM with Volta](https://docs.volta.sh/
 title: Nx Graph
 ---
 graph TB
-  V(perf-vanilla) --> T(test-data)
-  V --> S(shared)
-  S --> T
-  S --> U(utilities)
-  R(perf-react) --> T
-  R --> S
-  R --> SR(shared-react)
-  SR --> S
+  S(shared) --> U(utilities)
+  SR(shared-react) --> S
+  SR --> T(test-data)
   SR --> U
   P(platform) --> PE(platform-editor)
   P --> T
   P --> U
   PE --> SR
   PE --> S
+  PE --> T
   PE --> U
 ```
 
@@ -121,7 +115,7 @@ graph TB
 
 ### Nx Installed Globally?
 
-If you haven't installed Nx globally (as recommended in step 2 of [Developer Quick Start](#developer-quick-start)), then just prefix each call to `nx` with `pnpm`, e.g. `pnpm nx build perf-react`.
+If you haven't installed Nx globally (as recommended in step 2 of [Developer Quick Start](#developer-quick-start)), then just prefix each call to `nx` with `pnpm`, e.g. `pnpm nx build platform`.
 
 ### Running tasks
 
@@ -130,7 +124,7 @@ To execute tasks with Nx use the following syntax:
 ```bash
 nx <target> <project> <...options>
 # e.g.
-nx build perf-react
+nx build platform
 ```
 
 You can also run multiple targets:
@@ -161,7 +155,7 @@ Have a look at the [Nx Console extensions](https://nx.dev/nx-console). It provid
 
 ### Ready to deploy?
 
-Just run `nx build perf-react` to build that application. The build artifacts will be stored in the `dist/` directory, ready to be deployed.
+Just run `nx build platform` to build that application. The build artifacts will be stored in the `dist/` directory, ready to be deployed.
 
 ### Set up CI!
 
@@ -305,12 +299,6 @@ Notes:
 ## Collaborative Web Development Environment
 
 Thanks to [CodeSandbox](https://codesandbox.io/) for the instant dev environment: https://codesandbox.io/p/github/eten-tech-foundation/scripture-editors/main
-
-## Plain Vanilla JS and React
-
-Lexical works with plain-vanilla JS/TS as well as with React. To that end, the editor packages in this repo `perf-react` and `perf-vanilla` are 2 editor components that behave the same to edit the [PERF](https://github.com/Proskomma/proskomma-json-tools/blob/main/doc/schema/perf.html) data format.
-
-If you are using a framework other than React and need to wrap a plain-vanilla JS editor for your framework, you could add your own vanilla TS editor package to this repo. By comparing `perf-vanilla` and `perf-react` you can see how to take any existing React plugins you might want and convert them to vanilla TS.
 
 ## The `platform-yalc` branch
 

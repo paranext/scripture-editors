@@ -29,26 +29,12 @@
     "!src/**/*.test.ts",
     "!src/**/*.data.ts"
   ],
-  "peerDependencies": {
-    "epitelete": ">=0.2.20",
-    "json-difference": ">=1.16.1",
-    "open-patcher": ">=1.0.0-beta.1",
-    "proskomma-core": ">=0.10.4"
-  },
   "dependencies": {
     "@eten-tech-foundation/scripture-utilities": "workspace:~",
-    "@lexical/mark": "^0.43.0",
     "@lexical/utils": "^0.43.0",
     "@sillsdev/scripture": "^2.1.0",
     "lexical": "^0.43.0",
     "tslib": "^2.8.1"
-  },
-  "devDependencies": {
-    "epitelete": "^0.2.20",
-    "json-difference": "^1.16.1",
-    "open-patcher": "1.0.0-beta.1",
-    "proskomma-core": "^0.11.3",
-    "test-data": "workspace:~"
   },
   "repository": {
     "type": "git",

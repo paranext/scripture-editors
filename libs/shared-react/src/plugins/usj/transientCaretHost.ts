@@ -242,9 +242,6 @@ function $removeHostPlaceholder(node: TextNode): void {
  * zero-width space is legitimate content in some scripts (Thai/Khmer/Lao line breaks) and is never
  * touched.
  *
- * Unlike the arrow-driven `CursorHandler` placeholder system (perf-react), this hosts a *resting*
- * caret.
- *
  * @param $caretHostAnchor - The guard's own rule for when a host is needed. Must be stable across
  *   renders (declare it at module scope), since it is an effect dependency.
  * @returns The repair step itself, for a guard that has an arrival of its own to drive it from.
