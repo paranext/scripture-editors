@@ -382,6 +382,11 @@ git fetch eten-tech-foundation
 
 `origin` stays this repository. Nothing about your existing checkout changes.
 
+So that pulling their changes and cherry-picking ours back keep working, in `libs/` delete files
+or edit them in place: don't rename, move or reorganise files or folders, because a renamed file
+turns their later changes into conflicts and makes cherry-picks harder. In `packages/`, the same is
+a secondary consideration — follow it when it doesn't get in the way of the change's goal.
+
 ### Pulling changes from eten-tech-foundation
 
 ```bash
