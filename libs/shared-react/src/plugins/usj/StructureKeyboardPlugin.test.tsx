@@ -3,7 +3,7 @@
 
 import { $createImmutableVerseNode, ImmutableVerseNode } from "../../nodes/usj";
 import { PARA_MERGE_ARMED_CLASS_NAME, StructureKeyboardPlugin } from "./StructureKeyboardPlugin";
-import { HistoryPlugin } from "../History/HistoryPlugin";
+import { createEmptyHistoryState, HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { $isBookPrefixNode } from "./ParaMarkerPrefixCursorGuardPlugin";
 import {
   $createBookLine,
@@ -54,7 +54,6 @@ import {
   $pieceAtLogicalOffset,
   $pieces,
   BookNode,
-  createEmptyHistoryState,
   ParaNode,
   registerDisplayAnnotationBasis,
   VerseNode,

@@ -1,15 +1,11 @@
 {
   "version": "0.2",
   "ignorePaths": [
-    "**/data/*.lexical.ts",
-    "**/data/*.perf.ts",
-    "**/data/*.usfm.ts",
     "**/data/*.usj.ts",
     "**/data/*.usx.ts",
     "**/dist/**",
     "node_modules/**",
     "demos/platform/lib/**",
-    "libs/shared/plugins/PerfOperations/Types/__test__.ts",
     "pnpm-lock.yaml",
     "**/*.svg"
   ],
@@ -29,7 +25,6 @@
     "nrsv",
     "paratext",
     "pilcrow",
-    "proskomma",
     "protocanon",
     "protocanonical",
     "sigla",

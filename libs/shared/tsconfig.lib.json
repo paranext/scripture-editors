@@ -28,9 +28,6 @@
   "references": [
     {
       "path": "../../packages/utilities/tsconfig.lib.json"
-    },
-    {
-      "path": "../test-data/tsconfig.lib.json"
     }
   ]
 }

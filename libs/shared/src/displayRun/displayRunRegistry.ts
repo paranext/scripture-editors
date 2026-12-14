@@ -4,8 +4,8 @@
  * Assembled HERE rather than in `nodes/usj` because a descriptor's byte derivation needs the
  * converters (`defaultMarkerAttribute`, `milestoneDefaultAttribute`) and `nodes/usj` must not
  * import from `converters/usfm`, which already imports FROM `nodes/usj`. This module sits above
- * both, so it can hold the assembly without a cycle — the same layering `plugins/PerfOperations`
- * uses. The drivers that CONSUME descriptors take one as a parameter and stay in `nodes/usj`.
+ * both, so it can hold the assembly without a cycle. The drivers that CONSUME descriptors take one
+ * as a parameter and stay in `nodes/usj`.
  *
  * Each descriptor's `ownerOf` implements the ONE owner walk for its kind, keyed on marker
  * identity: only pieces of that same kind's run may sit between a candidate piece and its owner,

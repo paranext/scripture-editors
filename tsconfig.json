@@ -7,12 +7,6 @@
       "path": "./demos/platform"
     },
     {
-      "path": "./demos/perf-react"
-    },
-    {
-      "path": "./demos/perf-vanilla"
-    },
-    {
       "path": "./packages/platform"
     },
     {
