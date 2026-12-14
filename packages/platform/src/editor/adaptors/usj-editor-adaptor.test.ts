@@ -795,6 +795,67 @@ describe("USJ Editor Adaptor", () => {
     );
   });
 
+  describe("reporting marker problems", () => {
+    const unknownItem = { type: "wat", marker: "z", content: ["x"] } as MarkerObject;
+    const unexpectedChar = { type: "char", marker: "qqq", content: ["x"] } as MarkerObject;
+    const para = (...content: MarkerObject[]) =>
+      ({ type: "para", marker: "p", content }) as MarkerObject;
+    const warningsMatching = (text: string) =>
+      consoleWarnSpy.mock.calls.filter(([message]) => String(message).includes(text));
+
+    it("reports each problem once however often the document repeats it", () => {
+      initialize({}, console);
+      const usj = {
+        ...EMPTY_USJ,
+        content: [
+          para(unknownItem, unexpectedChar, unknownItem),
+          para(unexpectedChar, unknownItem, unexpectedChar),
+        ],
+      };
+
+      serializeEditorState(usj);
+
+      expect(warningsMatching("Unknown type-marker 'wat-z'")).toHaveLength(1);
+      expect(warningsMatching("Unexpected char marker 'qqq'")).toHaveLength(1);
+    });
+
+    it("still reports each distinct problem", () => {
+      initialize({}, console);
+      const otherUnexpectedChar = { ...unexpectedChar, marker: "rrr" } as MarkerObject;
+      const usj = {
+        ...EMPTY_USJ,
+        content: [para(unexpectedChar, otherUnexpectedChar, unexpectedChar)],
+      };
+
+      serializeEditorState(usj);
+
+      expect(warningsMatching("Unexpected char marker 'qqq'")).toHaveLength(1);
+      expect(warningsMatching("Unexpected char marker 'rrr'")).toHaveLength(1);
+    });
+
+    it("does not report a problem again on a later load", () => {
+      initialize({}, console);
+      const usj = { ...EMPTY_USJ, content: [para(unknownItem)] };
+
+      serializeEditorState(usj);
+      reset();
+      serializeEditorState(usj);
+
+      expect(warningsMatching("Unknown type-marker 'wat-z'")).toHaveLength(1);
+    });
+
+    it("reports a problem again after the adaptor is initialized for a new editor", () => {
+      const usj = { ...EMPTY_USJ, content: [para(unknownItem)] };
+      initialize({}, console);
+      serializeEditorState(usj);
+
+      initialize({}, console);
+      serializeEditorState(usj);
+
+      expect(warningsMatching("Unknown type-marker 'wat-z'")).toHaveLength(2);
+    });
+  });
+
   it("renders a char nested inside a char with `\\+` glyphs and the serialized nested flag", () => {
     // A char span nested inside another char span carries the `+` on its glyphs (`\+nd …\+nd*`)
     // while its `marker` stays clean — ParatextData's writer rule and PT9's on-screen display
