@@ -188,6 +188,19 @@ let _nodeOptions: UsjNodeOptions | undefined;
 let addMissingComments: AddMissingComments | undefined;
 /** Logger instance. */
 let _logger: LoggerBasic | undefined;
+/**
+ * Problems already logged while loading a document. A problem belongs to a marker or a node type,
+ * not to the place it appears, and its message names only that, so logging it again adds nothing.
+ * Resources such as UBS Handbooks repeat markers the editor does not know thousands of times per
+ * book; logged per occurrence, those messages bury everything else in the log.
+ *
+ * The record lasts as long as this module, which every editor in a web view shares, so in
+ * Platform.Bible each problem is logged once per web view, not once per editor or per document.
+ * {@link initialize} deliberately leaves the record alone: each editor initializes the adaptor when
+ * it mounts, so clearing there would log the same problems again whenever another editor in the web
+ * view mounted.
+ */
+const reportedProblems = new Set<string>();
 
 /**
  * Configures the module-scoped collaborators every later {@link serializeEditorState} call reads
@@ -203,6 +216,40 @@ export function initialize(
   setNodeOptions(nodeOptions);
   setLogger(logger);
 }
+
+/**
+ * Forgets the problems already logged, so each is logged again the next time it is met.
+ * Nothing in the editor calls this; the package's `test-setup.ts` calls it before each test so that
+ * what one test logged does not hide the same problem from the next.
+ */
+export function resetReportedProblems() {
+  reportedProblems.clear();
+}
+
+/**
+ * Logs a problem the first time it is met, and skips it after that. Not recorded while there is no
+ * logger, so a logger set later still hears of it.
+ */
+function reportProblemOnce(message: string, level: "warn" | "error" = "warn") {
+  if (!_logger || reportedProblems.has(message)) return;
+  reportedProblems.add(message);
+  _logger[level](message);
+}
+
+/**
+ * The logger handed to helpers that report problems of their own while a document loads, such as
+ * {@link groupVersesIntoBlocks}: warnings and errors go through {@link reportProblemOnce}, and the
+ * other levels straight to the configured logger.
+ *
+ * A warning or error keeps only its first argument, the message it is recorded by; anything passed
+ * after that is dropped, so a helper must put everything worth logging in the message.
+ */
+const problemLogger: LoggerBasic = {
+  error: (message: string) => reportProblemOnce(message, "error"),
+  warn: (message: string) => reportProblemOnce(message),
+  info: (...params: unknown[]) => _logger?.info(...params),
+  debug: (...params: unknown[]) => _logger?.debug(...params),
+};
 
 /**
  * Resets the generated note-caller counter (the cycling `a`…`zz` display callers behind `+`) to
@@ -249,7 +296,9 @@ export function serializeEditorState(
       const content = isStandardView() ? usjWithoutControlCharacters(usj).content : usj.content;
       children = insertImpliedParasRecurse(recurseNodes(content));
       // After implied paragraphs exist, so the grouping only ever sees paragraph containers.
-      if (isBlockVerseLayout(_viewOptions)) children = groupVersesIntoBlocks(children, _logger);
+      // Only with a logger to report to: the helper checks for unreportable structure only then.
+      if (isBlockVerseLayout(_viewOptions))
+        children = groupVersesIntoBlocks(children, _logger && problemLogger);
       if (_viewOptions.markerMode !== "editable")
         children = insertBlankLinesAfterBareChapters(children);
     } else children = [emptyImpliedParaNode];
@@ -324,12 +373,12 @@ function createBook(
 ): SerializedBookNode {
   let { marker } = markerObject;
   if (marker !== BOOK_MARKER) {
-    _logger?.warn(`Unexpected book marker '${marker}'!`);
+    reportProblemOnce(`Unexpected book marker '${marker}'!`);
   }
   marker = marker ?? BOOK_MARKER;
   const { code } = markerObject;
   if (!code || !BookNode.isValidBookCode(code)) {
-    _logger?.warn(`Unexpected book code '${code}'!`);
+    reportProblemOnce(`Unexpected book code '${code}'!`);
   }
   const children: SerializedLexicalNode[] = [];
   if (_viewOptions?.markerMode === "editable" || _viewOptions?.markerMode === "visible") {
@@ -367,7 +416,7 @@ function createChapter(
 ): SerializedChapterNode | SerializedImmutableChapterNode {
   let { marker } = markerObject;
   if (marker !== CHAPTER_MARKER) {
-    _logger?.warn(`Unexpected chapter marker '${marker}'!`);
+    reportProblemOnce(`Unexpected chapter marker '${marker}'!`);
   }
   marker = marker ?? CHAPTER_MARKER;
   const { number, sid, altnumber, pubnumber } = markerObject;
@@ -420,7 +469,7 @@ function createVerse(
 ): SerializedVerseNode | SerializedImmutableVerseNode {
   let { marker } = markerObject;
   if (marker !== VERSE_MARKER) {
-    _logger?.warn(`Unexpected verse marker '${marker}'!`);
+    reportProblemOnce(`Unexpected verse marker '${marker}'!`);
   }
   marker = marker ?? VERSE_MARKER;
   const { number, sid, altnumber, pubnumber } = markerObject;
@@ -467,7 +516,7 @@ function createChar(
 ): SerializedCharNode {
   let { marker } = markerObject;
   if (!CharNode.isValidMarker(marker, _nodeOptions?.extraValidMarkers)) {
-    _logger?.warn(`Unexpected char marker '${marker}'!`);
+    reportProblemOnce(`Unexpected char marker '${marker}'!`);
   }
   marker = marker ?? "";
   const children: SerializedLexicalNode[] = [];
@@ -544,7 +593,7 @@ function createPara(
 ): SerializedParaNode {
   let { marker } = markerObject;
   if (!ParaNode.isValidMarker(marker, _nodeOptions?.extraValidMarkers)) {
-    _logger?.warn(`Unexpected para marker '${marker}'!`);
+    reportProblemOnce(`Unexpected para marker '${marker}'!`);
   }
   marker = marker ?? PARA_MARKER_DEFAULT;
   const children: SerializedLexicalNode[] = [];
@@ -730,7 +779,7 @@ function createNote(
 ): SerializedNoteNode {
   let { marker } = markerObject;
   if (!NoteNode.isValidMarker(marker, _nodeOptions?.extraValidMarkers))
-    _logger?.warn(`Unexpected note marker '${marker}'!`);
+    reportProblemOnce(`Unexpected note marker '${marker}'!`);
   marker = marker ?? DEFAULT_NOTE_MARKER;
   const { category } = markerObject;
   const caller = markerObject.caller ?? "*";
@@ -820,7 +869,7 @@ function addSpaceNodes(
 function createMilestone(markerObject: MarkerObject): SerializedMilestoneNode {
   let { marker } = markerObject;
   if (!marker || !MilestoneNode.isValidMarker(marker, _nodeOptions?.extraValidMarkers)) {
-    _logger?.warn(`Unexpected milestone marker '${marker}'!`);
+    reportProblemOnce(`Unexpected milestone marker '${marker}'!`);
   }
   marker = marker ?? "";
   const { sid, eid } = markerObject;
@@ -1272,7 +1321,7 @@ function recurseNodes(
           ),
         );
     } else if (!markerContent.type) {
-      _logger?.error(`Marker type is missing!`);
+      reportProblemOnce(`Marker type is missing!`, "error");
     } else {
       switch (markerContent.type) {
         case BookNode.getType():
@@ -1319,7 +1368,7 @@ function recurseNodes(
           nodes.push(createTableCell(markerContent, recurseNodes(markerContent.content)));
           break;
         default:
-          _logger?.warn(`Unknown type-marker '${markerContent.type}-${markerContent.marker}'!`);
+          reportProblemOnce(`Unknown type-marker '${markerContent.type}-${markerContent.marker}'!`);
           nodes.push(createUnknown(markerContent, recurseNodes(markerContent.content)));
       }
     }

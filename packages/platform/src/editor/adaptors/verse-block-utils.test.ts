@@ -446,6 +446,38 @@ describe("groupVersesIntoBlocks", () => {
     initialize(undefined, { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() });
   });
 
+  it("warns once about a container kind however many of them hold verses", () => {
+    const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    initialize(undefined, logger);
+    const tableWithVerse = (verse: string) => ({
+      type: "table",
+      content: [
+        {
+          type: "table:row",
+          marker: "tr",
+          content: [
+            {
+              type: "table:cell",
+              marker: "tc1",
+              content: [{ type: "verse", marker: "v", number: verse, sid: `EZR 2:${verse}` }, "x"],
+            },
+          ],
+        },
+      ],
+    });
+
+    serializeEditorState(
+      usjChapter(tableWithVerse("3"), tableWithVerse("4"), tableWithVerse("5")),
+      blockVerseOptions,
+    );
+
+    expect(
+      logger.warn.mock.calls.filter(([message]) => String(message).includes("not grouped")),
+    ).toHaveLength(1);
+    // See the test above: leave a live logger installed for the tests that follow.
+    initialize(undefined, { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() });
+  });
+
   // A comment can wrap a run that crosses a verse marker. The mark is split with the run and cloned
   // onto each side keeping its IDs, so the highlight survives in both blocks - the annotation
   // registry already maps one ID to a set of mark node keys. Core breaks such a highlight.
