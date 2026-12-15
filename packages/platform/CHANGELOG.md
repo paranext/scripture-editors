@@ -396,6 +396,12 @@ refused. The public surface grew substantially; nothing was removed.
 
 ### Fixed
 
+- **Problems found while loading a document are logged once, not once per occurrence.** An
+  unknown or unexpected marker, a marker with no type, and verses the block verse layout cannot
+  group were each reported to the `logger` every time they appeared, so a resource that repeats one
+  (a UBS Handbook repeats some thousands of times a book) buried everything else in the host's log.
+  Each distinct message is now logged once for as long as the editor's module is loaded; in
+  Platform.Bible that is once per web view. The message text is unchanged.
 - **The editor's clipboard shortcuts work on keyboard layouts whose letters are not Latin.** On a
   Russian, Greek or Arabic layout, Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+Shift+V (Cmd on macOS) were not
   taken by the editor, because the key reports its own letter; the browser handled them instead,
@@ -808,5 +814,5 @@ refused. The public surface grew substantially; nothing was removed.
 ### Security
 
 - Bundled DOMPurify updated from 3.4.13 to 3.5.1, past its published security advisories
-  GHSA-cg2g-xh64-v4q7 (critical), GHSA-mrv2-3pqr-j5jr and GHSA-hrxw-jjj6-2g2j (high), and
-  GHSA-c6gr-qvv4-5v3f, GHSA-6688-9rhm-gjv2 and GHSA-p98j-92pf-mc4p (low).
+  GHSA-hrxw-jjj6-2g2j (high), GHSA-qm7q-q8h9-jg8q (moderate), and GHSA-cg2g-xh64-v4q7,
+  GHSA-mrv2-3pqr-j5jr, GHSA-c6gr-qvv4-5v3f, GHSA-6688-9rhm-gjv2 and GHSA-p98j-92pf-mc4p (low).

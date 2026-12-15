@@ -22,6 +22,15 @@
 
 <!-- nx configuration end-->
 
+# Sharing changes with eten-tech-foundation
+
+This repo shares history with `eten-tech-foundation/scripture-editors` and keeps the option to pull
+their changes and cherry-pick ours back (see the README's "Working with the eten-tech-foundation
+repository"). In `libs/`, delete files or edit them in place: don't rename, move or reorganise files
+or folders, because a renamed file turns their later changes into conflicts and makes cherry-picks
+harder. In `packages/`, the same is a secondary consideration — follow it when it doesn't get in the
+way of the change's goal.
+
 # Formatting
 
 **Don't run formatting as a verification step, and don't hand-format.** The pre-commit hook runs

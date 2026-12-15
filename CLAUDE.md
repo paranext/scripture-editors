@@ -47,7 +47,7 @@ volta run pnpm nx test shared      # nx via project-pinned pnpm/node
 
 ```bash
 # Start development server for specific package
-nx dev <package-name>               # e.g., nx dev perf-react, nx dev platform
+nx dev <package-name>               # e.g., nx dev platform
 
 # Build packages
 nx build <package-name>             # Build specific package
@@ -77,8 +77,6 @@ nx run-many -t extract-api         # Update API reports for all packages
 # the committed dist/ that paranext-core copies.
 
 # Development environments
-nx dev perf-react                  # React-based PERF editor
-nx dev perf-vanilla                # Vanilla JS PERF editor
 nx dev platform                    # Platform.Bible scripture editor
 ```
 
@@ -88,23 +86,18 @@ nx dev platform                    # Platform.Bible scripture editor
 # Platform package
 nx dev platform                    # Development server
 nx dev:test platform               # Development with testing environment
-
-# PERF packages
-nx dev perf-react                  # React PERF editor
-nx dev perf-vanilla                # Vanilla JS PERF editor
 ```
 
 ## Architecture Overview
 
 ### Monorepo Structure
 
-This is an Nx monorepo containing multiple scripture editor packages that share common functionality:
+This is an Nx monorepo containing the Platform.Bible scripture editor package and the libraries it is built from:
 
 - **`libs/shared`**: Core framework-agnostic editor functionality (nodes, plugins, converters)
 - **`libs/shared-react`**: React-specific components and plugins extending shared functionality
 - **`packages/platform`**: Scripture editor for Platform.Bible with commenting and collaboration features
-- **`demos/perf-react`**: React-based editor for PERF format with performance optimizations
-- **`demos/perf-vanilla`**: Vanilla JS editor for PERF format
+- **`demos/platform`**: Demo app for the Platform.Bible scripture editor
 - **`packages/utilities`**: Data format conversion utilities (USJ/USX/USFM)
 
 ### Core Technologies
@@ -123,7 +116,6 @@ The editors work with multiple scripture data formats:
 - **USJ (Universal Scripture JSON)**: Primary internal format - JSON representation of USFM/USX
 - **USFM**: Unified Standard Format Markers - plain text markup for scripture
 - **USX**: XML version of USFM
-- **PERF**: Performance format for efficient operations on large documents
 
 ### Key Architectural Patterns
 
@@ -139,20 +131,19 @@ Custom Lexical nodes for scripture content:
 
 Modular plugin system for editor functionality:
 
-- **Core Plugins** (`libs/shared/plugins/`): `CursorHandler`, `History`, `PerfHandlers`, `Typeahead`
+- **Core Plugins** (`libs/shared/plugins/`): `CursorHandler` (cursor placeholder utilities)
 - **React Plugins** (`libs/shared-react/plugins/`): React-specific implementations and UI components
-- **Package-specific Plugins**: Extended functionality for each editor application
+- **Package-specific Plugins**: Extended functionality for the platform editor
 
 #### Data Transformation Pipeline
 
 ```
-USFM ↔ USJ ↔ Lexical Editor State ↔ PERF ↔ USX
+USX ↔ USJ ↔ Lexical Editor State ↔ USJ ↔ USX
 ```
 
 Adaptors handle conversion between formats:
 
 - **USJ Adaptors**: Convert between USJ and Lexical editor state
-- **PERF Adaptors**: Handle PERF format operations
 - **Format Converters**: USFM/USX/USJ conversion utilities
 
 ### Package Dependencies
@@ -166,7 +157,7 @@ shared (core editor functionality)
     ↓
 shared-react (React-specific extensions)
     ↓
-[platform, perf-react] (application-specific implementations)
+platform (application-specific implementation)
 ```
 
 ### Development Workflow
@@ -195,7 +186,6 @@ When working with scripture data:
 
 - **USJ** is the primary internal format for editor state
 - **USFM** is the common input/output format for scripture text
-- **PERF** is used for performance-optimized operations
 - Use the appropriate adaptors in each package's `adaptors/` directory for format conversion
 - The `utilities` package provides core conversion functions between USJ/USX formats
 
@@ -237,6 +227,15 @@ When working with scripture data:
 - The `nx-generate` skill handles generator discovery internally - don't call nx_docs just to look up generator syntax
 
 <!-- nx configuration end-->
+
+# Sharing changes with eten-tech-foundation
+
+This repo shares history with `eten-tech-foundation/scripture-editors` and keeps the option to pull
+their changes and cherry-pick ours back (see the README's "Working with the eten-tech-foundation
+repository"). In `libs/`, delete files or edit them in place: don't rename, move or reorganise files
+or folders, because a renamed file turns their later changes into conflicts and makes cherry-picks
+harder. In `packages/`, the same is a secondary consideration — follow it when it doesn't get in the
+way of the change's goal.
 
 # Formatting
 

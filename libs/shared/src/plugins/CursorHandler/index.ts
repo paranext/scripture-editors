@@ -1,8 +1,6 @@
+export { CURSOR_PLACEHOLDER_CHAR } from "./core/utils/constants.js";
 export {
-  registerCursorHandlers,
-  CURSOR_PLACEHOLDER_CHAR,
   $createCursorPlaceholderNode,
-  $removeCursorPlaceholder,
   $isCursorPlaceholderOnlyText,
   isCursorPlaceholderOnly,
-} from "./core/index.js";
+} from "./core/utils/index.js";

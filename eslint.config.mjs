@@ -94,12 +94,9 @@ export default [
   // while restricting it to the React projects.
   ...nx.configs["flat/react"].map((config) => ({
     ...config,
-    files: [
-      "demos/perf-react/**",
-      "demos/platform/**",
-      "libs/shared-react/**",
-      "packages/platform/**",
-    ].flatMap((projectDir) => (config.files ?? ["**/*"]).map((pattern) => [projectDir, pattern])),
+    files: ["demos/platform/**", "libs/shared-react/**", "packages/platform/**"].flatMap(
+      (projectDir) => (config.files ?? ["**/*"]).map((pattern) => [projectDir, pattern]),
+    ),
   })),
   {
     files: [

@@ -6,7 +6,7 @@ import {
   $createImmutableVerseNode,
   ImmutableNoteCallerNode,
 } from "../../nodes/usj";
-import { HistoryPlugin } from "../History/HistoryPlugin";
+import { createEmptyHistoryState, HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import {
   PARA_MARKER_SELECTED_CLASS_NAME,
   ParaMarkerSelectionPlugin,
@@ -64,7 +64,6 @@ import {
   $isImpliedParaNode,
   $isParaNode,
   $selectParaMarker,
-  createEmptyHistoryState,
   gutterMarkerState,
   ImmutableTypedTextNode,
   NBSP,
