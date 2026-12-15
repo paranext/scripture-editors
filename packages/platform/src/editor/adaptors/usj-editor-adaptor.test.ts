@@ -32,7 +32,12 @@ import {
   paneRowScaffold,
   rowsInEnabledViews,
 } from "../editorViews.test-helpers";
-import { serializeEditorState, reset, initialize } from "./usj-editor.adaptor";
+import {
+  serializeEditorState,
+  reset,
+  initialize,
+  resetReportedProblems,
+} from "./usj-editor.adaptor";
 import {
   EMPTY_USJ,
   MarkerObject,
@@ -132,6 +137,7 @@ describe("USJ Editor Adaptor", () => {
   beforeEach(() => {
     // Spy on console methods before each test and provide mock implementations
     consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    resetReportedProblems();
   });
 
   afterEach(() => {
@@ -844,12 +850,53 @@ describe("USJ Editor Adaptor", () => {
       expect(warningsMatching("Unknown type-marker 'wat-z'")).toHaveLength(1);
     });
 
-    it("reports a problem again after the adaptor is initialized for a new editor", () => {
+    it("does not report a problem again when another editor initializes the adaptor", () => {
       const usj = { ...EMPTY_USJ, content: [para(unknownItem)] };
       initialize({}, console);
       serializeEditorState(usj);
 
       initialize({}, console);
+      serializeEditorState(usj);
+
+      expect(warningsMatching("Unknown type-marker 'wat-z'")).toHaveLength(1);
+    });
+
+    it("reports a marker with no type once, as an error", () => {
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      initialize({}, console);
+      const untyped = { marker: "p", content: ["x"] } as unknown as MarkerObject;
+      const usj = { ...EMPTY_USJ, content: [para(untyped, untyped), para(untyped)] };
+
+      serializeEditorState(usj);
+
+      expect(
+        consoleErrorSpy.mock.calls.filter(([message]) =>
+          String(message).includes("Marker type is missing"),
+        ),
+      ).toHaveLength(1);
+      expect(warningsMatching("Marker type is missing")).toHaveLength(0);
+      consoleErrorSpy.mockRestore();
+    });
+
+    it("keeps a problem met before any logger is set for the logger set later", async () => {
+      // A fresh copy of the module, which no earlier test has given a logger.
+      vi.resetModules();
+      const freshAdaptor = await import("./usj-editor.adaptor");
+      const usj = { ...EMPTY_USJ, content: [para(unknownItem)] };
+
+      freshAdaptor.serializeEditorState(usj);
+      freshAdaptor.initialize({}, console);
+      freshAdaptor.serializeEditorState(usj);
+
+      expect(warningsMatching("Unknown type-marker 'wat-z'")).toHaveLength(1);
+    });
+
+    it("reports a problem again once the record of reported problems is reset", () => {
+      const usj = { ...EMPTY_USJ, content: [para(unknownItem)] };
+      initialize({}, console);
+      serializeEditorState(usj);
+
+      resetReportedProblems();
       serializeEditorState(usj);
 
       expect(warningsMatching("Unknown type-marker 'wat-z'")).toHaveLength(2);

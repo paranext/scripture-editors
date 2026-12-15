@@ -1,4 +1,4 @@
-import { initialize, serializeEditorState } from "./usj-editor.adaptor";
+import { initialize, resetReportedProblems, serializeEditorState } from "./usj-editor.adaptor";
 import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import { SerializedLexicalNode } from "lexical";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +67,7 @@ function textIn(node: SerializedLexicalNode): string {
 describe("groupVersesIntoBlocks", () => {
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    resetReportedProblems();
   });
 
   it("gives each verse in a paragraph its own block, in document order", () => {
@@ -443,6 +444,38 @@ describe("groupVersesIntoBlocks", () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("not grouped into blocks"));
     // The adaptor's `setLogger` only assigns when its argument is truthy, so passing `undefined`
     // would leave this dead mock installed for every test after this one.
+    initialize(undefined, { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() });
+  });
+
+  it("warns once about a container kind however many of them hold verses", () => {
+    const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    initialize(undefined, logger);
+    const tableWithVerse = (verse: string) => ({
+      type: "table",
+      content: [
+        {
+          type: "table:row",
+          marker: "tr",
+          content: [
+            {
+              type: "table:cell",
+              marker: "tc1",
+              content: [{ type: "verse", marker: "v", number: verse, sid: `EZR 2:${verse}` }, "x"],
+            },
+          ],
+        },
+      ],
+    });
+
+    serializeEditorState(
+      usjChapter(tableWithVerse("3"), tableWithVerse("4"), tableWithVerse("5")),
+      blockVerseOptions,
+    );
+
+    expect(
+      logger.warn.mock.calls.filter(([message]) => String(message).includes("not grouped")),
+    ).toHaveLength(1);
+    // See the test above: leave a live logger installed for the tests that follow.
     initialize(undefined, { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() });
   });
 

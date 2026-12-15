@@ -188,6 +188,12 @@ refused. The public surface grew substantially; nothing was removed.
 
 ### Changed
 
+- **Problems found while loading a document are logged once, not once per occurrence.** An
+  unknown or unexpected marker, a marker with no type, and verses the block verse layout cannot
+  group were each reported to the `logger` every time they appeared, so a resource that repeats one
+  (a UBS Handbook repeats some thousands of times a book) buried everything else in the host's log.
+  Each distinct message is now logged once for as long as the editor's module is loaded; in
+  Platform.Bible that is once per web view. The message text is unchanged.
 - **Every annotation paints as CSS classes on a real element.** Display bytes an annotation holds
   in part (a marker glyph, a verse number, a note caller, an attribute run) are cut into sibling
   pieces of their own class and painted with the class names a `<mark>` gets, and a read-only glyph

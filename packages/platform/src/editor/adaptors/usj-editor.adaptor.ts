@@ -189,40 +189,63 @@ let addMissingComments: AddMissingComments | undefined;
 /** Logger instance. */
 let _logger: LoggerBasic | undefined;
 /**
- * Marker problems already logged since the last {@link initialize}. A problem belongs to the
- * marker, not to the place it appears, and its message names only the marker, so logging it again
- * adds nothing. Resources such as UBS Handbooks repeat markers the editor does not know thousands
- * of times per book; logged per occurrence, those messages bury everything else in the log.
+ * Problems already logged while loading a document. A problem belongs to a marker or a node type,
+ * not to the place it appears, and its message names only that, so logging it again adds nothing.
+ * Resources such as UBS Handbooks repeat markers the editor does not know thousands of times per
+ * book; logged per occurrence, those messages bury everything else in the log.
+ *
+ * The record lasts as long as this module, which every editor in a web view shares, and
+ * {@link initialize} deliberately leaves it alone: each editor initializes the adaptor when it
+ * mounts, so clearing there would log the same problems again whenever another editor in the web
+ * view mounted.
  */
 const reportedProblems = new Set<string>();
 
 /**
  * Configures the module-scoped collaborators every later {@link serializeEditorState} call reads
  * — node options (custom note callers, extra valid markers, comment wiring) and the logger — and
- * clears the pending comment-id list and the record of marker problems already logged, so each
- * editor that initializes the adaptor reports every problem it meets once. This module is
- * deliberately stateful: call this once per document load before serializing (test suites call it
- * per test for isolation).
+ * clears the pending comment-id list. This module is deliberately stateful: call this once per
+ * document load before serializing (test suites call it per test for isolation).
  */
 export function initialize(
   nodeOptions: UsjNodeOptions | undefined,
   logger: LoggerBasic | undefined,
 ) {
   commentIds = [];
-  reportedProblems.clear();
   setNodeOptions(nodeOptions);
   setLogger(logger);
 }
 
 /**
- * Logs a marker problem the first time it is met since the last {@link initialize}, and skips it
- * after that. Not recorded while there is no logger, so a logger set later still hears of it.
+ * Forgets the problems already logged, so each is logged again the next time it is met.
+ * Nothing in the editor calls this; test suites call it before each test so that what one test
+ * logged does not hide the same problem from the next.
+ */
+export function resetReportedProblems() {
+  reportedProblems.clear();
+}
+
+/**
+ * Logs a problem the first time it is met, and skips it after that. Not recorded while there is no
+ * logger, so a logger set later still hears of it.
  */
 function reportProblemOnce(message: string, level: "warn" | "error" = "warn") {
   if (!_logger || reportedProblems.has(message)) return;
   reportedProblems.add(message);
   _logger[level](message);
 }
+
+/**
+ * The logger handed to helpers that report problems of their own while a document loads, such as
+ * {@link groupVersesIntoBlocks}: warnings and errors go through {@link reportProblemOnce}, and the
+ * other levels straight to the configured logger.
+ */
+const problemLogger: LoggerBasic = {
+  error: (message: string) => reportProblemOnce(message, "error"),
+  warn: (message: string) => reportProblemOnce(message),
+  info: (...params: unknown[]) => _logger?.info(...params),
+  debug: (...params: unknown[]) => _logger?.debug(...params),
+};
 
 /**
  * Resets the generated note-caller counter (the cycling `a`…`zz` display callers behind `+`) to
@@ -269,7 +292,9 @@ export function serializeEditorState(
       const content = isStandardView() ? usjWithoutControlCharacters(usj).content : usj.content;
       children = insertImpliedParasRecurse(recurseNodes(content));
       // After implied paragraphs exist, so the grouping only ever sees paragraph containers.
-      if (isBlockVerseLayout(_viewOptions)) children = groupVersesIntoBlocks(children, _logger);
+      // Only with a logger to report to: the helper checks for unreportable structure only then.
+      if (isBlockVerseLayout(_viewOptions))
+        children = groupVersesIntoBlocks(children, _logger && problemLogger);
       if (_viewOptions.markerMode !== "editable")
         children = insertBlankLinesAfterBareChapters(children);
     } else children = [emptyImpliedParaNode];
