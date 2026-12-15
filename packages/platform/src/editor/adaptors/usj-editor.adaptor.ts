@@ -194,9 +194,10 @@ let _logger: LoggerBasic | undefined;
  * Resources such as UBS Handbooks repeat markers the editor does not know thousands of times per
  * book; logged per occurrence, those messages bury everything else in the log.
  *
- * The record lasts as long as this module, which every editor in a web view shares, and
- * {@link initialize} deliberately leaves it alone: each editor initializes the adaptor when it
- * mounts, so clearing there would log the same problems again whenever another editor in the web
+ * The record lasts as long as this module, which every editor in a web view shares, so in
+ * Platform.Bible each problem is logged once per web view, not once per editor or per document.
+ * {@link initialize} deliberately leaves the record alone: each editor initializes the adaptor when
+ * it mounts, so clearing there would log the same problems again whenever another editor in the web
  * view mounted.
  */
 const reportedProblems = new Set<string>();
@@ -218,8 +219,8 @@ export function initialize(
 
 /**
  * Forgets the problems already logged, so each is logged again the next time it is met.
- * Nothing in the editor calls this; test suites call it before each test so that what one test
- * logged does not hide the same problem from the next.
+ * Nothing in the editor calls this; the package's `test-setup.ts` calls it before each test so that
+ * what one test logged does not hide the same problem from the next.
  */
 export function resetReportedProblems() {
   reportedProblems.clear();
@@ -239,6 +240,9 @@ function reportProblemOnce(message: string, level: "warn" | "error" = "warn") {
  * The logger handed to helpers that report problems of their own while a document loads, such as
  * {@link groupVersesIntoBlocks}: warnings and errors go through {@link reportProblemOnce}, and the
  * other levels straight to the configured logger.
+ *
+ * A warning or error keeps only its first argument, the message it is recorded by; anything passed
+ * after that is dropped, so a helper must put everything worth logging in the message.
  */
 const problemLogger: LoggerBasic = {
   error: (message: string) => reportProblemOnce(message, "error"),

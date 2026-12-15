@@ -137,7 +137,6 @@ describe("USJ Editor Adaptor", () => {
   beforeEach(() => {
     // Spy on console methods before each test and provide mock implementations
     consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    resetReportedProblems();
   });
 
   afterEach(() => {

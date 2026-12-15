@@ -1,4 +1,4 @@
-import { initialize, resetReportedProblems, serializeEditorState } from "./usj-editor.adaptor";
+import { initialize, serializeEditorState } from "./usj-editor.adaptor";
 import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import { SerializedLexicalNode } from "lexical";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,7 +67,6 @@ function textIn(node: SerializedLexicalNode): string {
 describe("groupVersesIntoBlocks", () => {
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    resetReportedProblems();
   });
 
   it("gives each verse in a paragraph its own block, in document order", () => {
