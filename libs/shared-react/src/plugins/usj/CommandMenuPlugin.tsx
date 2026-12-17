@@ -1,6 +1,12 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { mergeRegister } from "@lexical/utils";
-import { COMMAND_PRIORITY_NORMAL, DROP_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND } from "lexical";
+import {
+  COMMAND_PRIORITY_NORMAL,
+  DROP_COMMAND,
+  KEY_DOWN_COMMAND,
+  PASTE_COMMAND,
+  PasteCommandType,
+} from "lexical";
 import { useEffect } from "react";
 import { LoggerBasic } from "shared";
 
@@ -38,8 +44,9 @@ export function CommandMenuPlugin({ logger }: { logger?: LoggerBasic }): null {
       // When the backslash or forward slash character is pasted into the editor.
       editor.registerCommand(
         PASTE_COMMAND,
-        (event: ClipboardEvent) => {
-          const text = event.clipboardData?.getData("text/plain");
+        (event: PasteCommandType) => {
+          const text =
+            "clipboardData" in event ? event.clipboardData?.getData("text/plain") : undefined;
           if (!text || !hasCommandCharacter(text)) return false;
 
           logger?.info("CommandMenuPlugin: paste containing backslash or forward slash ignored.");

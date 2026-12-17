@@ -31,9 +31,9 @@
   ],
   "dependencies": {
     "@eten-tech-foundation/scripture-utilities": "workspace:~",
-    "@lexical/utils": "^0.43.0",
+    "@lexical/utils": "^0.51.0",
     "@sillsdev/scripture": "^2.1.0",
-    "lexical": "^0.43.0",
+    "lexical": "^0.51.0",
     "tslib": "^2.8.1"
   },
   "repository": {

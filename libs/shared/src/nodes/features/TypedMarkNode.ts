@@ -610,8 +610,14 @@ export class TypedMarkNode extends ElementNode {
     );
   }
 
-  override excludeFromCopy(destination: "clone" | "html"): boolean {
-    return destination !== "clone";
+  /**
+   * Keeps the mark out of every copy, so a paste never carries annotations; its children travel in
+   * its place. Lexical asks with `"clone"` when it builds the `application/x-lexical-editor`
+   * clipboard payload and with `"html"` when it exports HTML, so both answer the same.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- both destinations answer the same; the parameter keeps Lexical's signature so a caller can still pass one
+  override excludeFromCopy(_destination: "clone" | "html"): boolean {
+    return true;
   }
 
   override remove(preserveEmptyParent?: boolean): void {

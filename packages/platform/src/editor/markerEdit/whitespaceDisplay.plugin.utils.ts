@@ -1176,7 +1176,7 @@ function $startsBlockLine(node: LexicalNode): boolean {
 /**
  * Source-faithful USFM text of `selection` — the `text/plain` leg of Standard-view copy/cut. Walks
  * `selection.getNodes()` the same way `RangeSelection.getTextContent()` does — mirrored from
- * lexical 0.43.0, so a Lexical upgrade should re-read that walk and confirm it still matches
+ * lexical 0.51.0, so a Lexical upgrade should re-read that walk and confirm it still matches
  * before trusting this one — (single `\n` between
  * non-inline block boundaries, anchor/focus offsets respected on the boundary text nodes,
  * `DecoratorNode`s contributing their own text; an inline element like `AttributeRunNode` or
@@ -1617,7 +1617,8 @@ export function $writeClipboardData(
   if (event.clipboardData == null) return false;
   event.preventDefault();
   if (!isEmptyPayload)
-    for (const [mime, value] of Object.entries(data)) event.clipboardData.setData(mime, value);
+    for (const [mime, value] of Object.entries(data))
+      if (value !== undefined) event.clipboardData.setData(mime, value);
   $remove?.();
   return true;
 }

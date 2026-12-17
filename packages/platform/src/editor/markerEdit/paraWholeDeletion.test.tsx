@@ -770,7 +770,7 @@ describe("backspacing an Enter-Enter split back together (content bytes survive 
 
   it("merges the paragraph below an implied paragraph INTO it when its prefix is backspaced away", async () => {
     // Bare content that precedes any explicit paragraph marker loads as an ImpliedParaNode
-    // (`insertImpliedParasRecurse` in usj-editor.adaptor.ts) — e.g. a verse sitting right after
+    // (`insertImpliedParas` in usj-editor.adaptor.ts) — e.g. a verse sitting right after
     // `\c 1` with no `\p` of its own. It takes content exactly like a real paragraph, so a
     // marker-deleted paragraph below it must join it the same way it joins an ordinary paragraph
     // or the `\id` line: resetting to `\p` instead would grow a marker into a place the source

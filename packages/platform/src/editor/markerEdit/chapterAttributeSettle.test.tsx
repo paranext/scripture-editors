@@ -296,7 +296,13 @@ describe("chapter \\ca alternate-number run", () => {
         $getRoot()
           .getChildren()
           .map((child) => child.getType()),
-      ).toEqual(["book", "chapter", "char", "para"]);
+      ).toEqual(["book", "chapter", "implied-para", "para"]);
+      // The char sits at root in the implied paragraph Lexical keeps every inline root child in.
+      const impliedPara = $getRoot().getChildAtIndex(2);
+      expect(
+        $isImpliedParaNode(impliedPara) &&
+          impliedPara.getChildren().map((child) => child.getType()),
+      ).toEqual(["char"]);
     });
   });
 
@@ -614,9 +620,13 @@ describe("first-class \\ca char span adjacent to its chapter", () => {
     };
   }
 
-  /** The single root-level CharNode (the first-class `\ca` span). */
+  /** The single root-level CharNode (the first-class `\ca` span), in the implied paragraph that
+   * holds it at root. */
   function $findRootChar(): CharNode {
-    const char = $getRoot().getChildren().find($isCharNode);
+    const char = $getRoot()
+      .getChildren()
+      .flatMap((child) => ($isImpliedParaNode(child) ? child.getChildren() : [child]))
+      .find($isCharNode);
     return requireDefined(char, "root-level char not found");
   }
 
@@ -737,7 +747,13 @@ describe("first-class \\ca char span adjacent to its chapter", () => {
         $getRoot()
           .getChildren()
           .map((child) => child.getType()),
-      ).toEqual(["book", "chapter", "char", "para"]);
+      ).toEqual(["book", "chapter", "implied-para", "para"]);
+      // The char sits at root in the implied paragraph Lexical keeps every inline root child in.
+      const impliedPara = $getRoot().getChildAtIndex(2);
+      expect(
+        $isImpliedParaNode(impliedPara) &&
+          impliedPara.getChildren().map((child) => child.getType()),
+      ).toEqual(["char"]);
     });
   });
 });

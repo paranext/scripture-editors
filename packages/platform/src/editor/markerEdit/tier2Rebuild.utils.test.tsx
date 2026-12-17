@@ -131,6 +131,14 @@ function $findCharDescendant(root: LexicalNode, marker: string): CharNode | unde
 /** A char span's plain-text content, excluding its glyph MarkerNode children (MarkerNode is
  * itself a TextNode subclass) and the structural leading NBSP separator — just the text a user
  * would see/type as the span's content. */
+/** The char spans sitting at document root, each in the implied paragraph that holds it there. */
+function $rootLevelChars(): CharNode[] {
+  return $getRoot()
+    .getChildren()
+    .flatMap((child) => ($isImpliedParaNode(child) ? child.getChildren() : [child]))
+    .filter($isCharNode);
+}
+
 function $charContentText(char: CharNode): string {
   return char
     .getChildren()
@@ -2095,18 +2103,21 @@ describe("$settleScopeForNode", () => {
     });
   });
 
-  // A first-class `\ca`/`\cp` char span at document root directly after its chapter is the
-  // transient pre-fold shape ParatextData folds back onto the chapter on reload. Its edits must
+  // A first-class `\ca`/`\cp` char span at document root directly after its chapter (in the
+  // implied paragraph Lexical keeps every inline root child in) is the transient pre-fold shape
+  // ParatextData folds back onto the chapter on reload. Its edits must
   // settle through the CHAPTER scope — the char has no Note/Para/Chapter ancestor of its own, so
   // without the adjacency arm a pend inside it could never settle and the fold waited for reload.
   it("returns the adjacent chapter for text inside a first-class \\ca char at document root", async () => {
     const { editor } = await testEnvironment(() => {
       $getRoot().append(
         $createChapterNode("1").append($createTextNode(getVisibleOpenMarkerText("c", "1"))),
-        $createCharNode("ca").append(
-          $createMarkerNode("ca"),
-          $createTextNode(`${NBSP}3`),
-          $createMarkerNode("ca", "closing"),
+        $createImpliedParaNode().append(
+          $createCharNode("ca").append(
+            $createMarkerNode("ca"),
+            $createTextNode(`${NBSP}3`),
+            $createMarkerNode("ca", "closing"),
+          ),
         ),
         $createParaNode("p").append($createMarkerNode("p"), $createTextNode(`${NBSP}body`)),
       );
@@ -2114,8 +2125,8 @@ describe("$settleScopeForNode", () => {
     editor.getEditorState().read(() => {
       const chapter = $getRoot().getChildren().find($isChapterNode);
       if (!chapter) throw new Error("expected a ChapterNode");
-      const char = $getRoot().getChildren().find($isCharNode);
-      if (!char) throw new Error("expected a root-level CharNode");
+      const char = $rootLevelChars().at(0);
+      if (!char) throw new Error("expected a root-level CharNode in its implied paragraph");
       const value = char.getChildren().find((child) => !$isMarkerNode(child));
       if (!value) throw new Error("expected the char's value text");
       expect($settleScopeForNode(value)).toBe(chapter);
@@ -2133,19 +2144,23 @@ describe("$settleScopeForNode", () => {
     const { editor } = createBasicTestEnvironment([TypedMarkNode, ...usjReactNodes], () => {
       $getRoot().append(
         $createChapterNode("1").append($createTextNode(getVisibleOpenMarkerText("c", "1"))),
-        $createCharNode("ca").append(
-          $createMarkerNode("ca"),
-          $createTextNode(`${NBSP}3`),
-          $createMarkerNode("ca", "closing"),
+        $createImpliedParaNode().append(
+          $createCharNode("ca").append(
+            $createMarkerNode("ca"),
+            $createTextNode(`${NBSP}3`),
+            $createMarkerNode("ca", "closing"),
+          ),
         ),
-        $createCharNode("cp").append($createMarkerNode("cp"), $createTextNode(`${NBSP}A`)),
+        $createImpliedParaNode().append(
+          $createCharNode("cp").append($createMarkerNode("cp"), $createTextNode(`${NBSP}A`)),
+        ),
         $createParaNode("p").append($createMarkerNode("p"), $createTextNode(`${NBSP}body`)),
       );
     });
     editor.getEditorState().read(() => {
       const chapter = $getRoot().getChildren().find($isChapterNode);
       if (!chapter) throw new Error("expected a ChapterNode");
-      const cpChar = $getRoot().getChildren().filter($isCharNode)[1];
+      const cpChar = $rootLevelChars().at(1);
       if (!cpChar) throw new Error("expected the root-level cp CharNode");
       expect($settleScopeForNode(cpChar)).toBe(chapter);
     });
@@ -2156,16 +2171,18 @@ describe("$settleScopeForNode", () => {
       $getRoot().append(
         $createChapterNode("1").append($createTextNode(getVisibleOpenMarkerText("c", "1"))),
         $createParaNode("p").append($createMarkerNode("p"), $createTextNode(`${NBSP}body`)),
-        $createCharNode("ca").append(
-          $createMarkerNode("ca"),
-          $createTextNode(`${NBSP}3`),
-          $createMarkerNode("ca", "closing"),
+        $createImpliedParaNode().append(
+          $createCharNode("ca").append(
+            $createMarkerNode("ca"),
+            $createTextNode(`${NBSP}3`),
+            $createMarkerNode("ca", "closing"),
+          ),
         ),
       );
     });
     editor.getEditorState().read(() => {
-      const char = $getRoot().getChildren().find($isCharNode);
-      if (!char) throw new Error("expected a root-level CharNode");
+      const char = $rootLevelChars().at(0);
+      if (!char) throw new Error("expected a root-level CharNode in its implied paragraph");
       expect($settleScopeForNode(char)).toBeUndefined();
     });
   });
@@ -2273,17 +2290,19 @@ describe("$settleScopeForNode", () => {
     const { editor } = await testEnvironment(() => {
       $getRoot().append(
         $createChapterNode("1").append($createTextNode(getVisibleOpenMarkerText("c", "1"))),
-        $createCharNode("nd").append(
-          $createMarkerNode("nd"),
-          $createTextNode(`${NBSP}name`),
-          $createMarkerNode("nd", "closing"),
+        $createImpliedParaNode().append(
+          $createCharNode("nd").append(
+            $createMarkerNode("nd"),
+            $createTextNode(`${NBSP}name`),
+            $createMarkerNode("nd", "closing"),
+          ),
         ),
         $createParaNode("p").append($createMarkerNode("p"), $createTextNode(`${NBSP}body`)),
       );
     });
     editor.getEditorState().read(() => {
-      const char = $getRoot().getChildren().find($isCharNode);
-      if (!char) throw new Error("expected a root-level CharNode");
+      const char = $rootLevelChars().at(0);
+      if (!char) throw new Error("expected a root-level CharNode in its implied paragraph");
       expect($settleScopeForNode(char)).toBeUndefined();
     });
   });

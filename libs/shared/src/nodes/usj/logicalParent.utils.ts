@@ -10,7 +10,8 @@ import { $isImpliedParaNode, ImpliedParaNode } from "./ImpliedParaNode.js";
 
 /**
  * Whether `node` is an implied paragraph the editor→USJ conversion splices away: one directly under
- * the root, where the loader puts content that comes before a document's first block. Its children
+ * the root, which holds each run of inline content (text, verses, char spans, notes, milestones)
+ * sitting between the root's blocks, since Lexical keeps no inline node at the root. Its children
  * are the root's own content items in USJ, so it is as transparent to content indexes as an
  * annotation mark. The conversion splices root children only, so an implied paragraph anywhere
  * else keeps its index.

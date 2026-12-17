@@ -2,6 +2,7 @@ import { UnknownAttributes } from "../usj/node-constants.js";
 import { MarkerObject } from "@eten-tech-foundation/scripture-utilities";
 import {
   $applyNodeReplacement,
+  $getNodeByKey,
   $getSelection,
   $isNodeSelection,
   BaseSelection,
@@ -200,7 +201,32 @@ export class UnknownNode extends ElementNode {
     return true;
   }
 
-  override isInline(): true {
+  /**
+   * Whether this node sits in running text (`true`) or is a block of its own (`false`). Decided by
+   * content, not by tag: a node holding at least one block child (a sidebar or `\periph` holding
+   * paragraphs) is a block, and every other node (childless, or holding only text and inline
+   * children, as an optbreak, a `ref` or a figure does) is inline. Lexical wraps every inline child
+   * of the root in a paragraph, so this answer decides whether a root-level construct keeps its own
+   * place among the root's blocks or gets an implied paragraph around it. The platform adaptor's
+   * `insertImpliedParas` (usj-editor.adaptor.ts) builds the same wrapping when a document
+   * loads, so the two must agree on which constructs are blocks.
+   *
+   * Separate from {@link isInlineTag}, which picks the construct's CSS treatment by tag.
+   *
+   * Like any node method it needs an active editor state. The children are read from that state's
+   * node map by key rather than through `getLatest()`, so the answer is the active state's even for
+   * a node reference from another state: Lexical's reconciler asks previous-state nodes while the
+   * previous state is active.
+   */
+  override isInline(): boolean {
+    const latest = $getNodeByKey(this.__key);
+    let childKey = ($isUnknownNode(latest) ? latest : this).__first;
+    while (childKey) {
+      const child = $getNodeByKey(childKey);
+      if (!child) break;
+      if (!child.isInline()) return false;
+      childKey = child.__next;
+    }
     return true;
   }
 
@@ -212,11 +238,10 @@ export class UnknownNode extends ElementNode {
   // `application/x-lexical-editor` (lexical-JSON) flavor, for two independent reasons: an
   // editable-marker view's own `text/html` is not a DOM export at all (Standard view renders the
   // copy walker's USFM bytes — `usfmToClipboardHtml`, platform's whitespaceDisplay.plugin.utils.ts),
-  // and where Lexical's exporter DOES run, `$appendNodesToHTML` (`@lexical/html`) computes this same
-  // `excludeFromCopy('html')` value but returns early on `exportDOM()`'s unconditional
-  // `{element: null}` BEFORE ever consulting it. `'clone'` is never passed by any Lexical-shipped
-  // code path in the installed version, so an unconditional `destination !== "clone"` would
-  // exclude every `UnknownNode` from the lexical-JSON flavor outright.
+  // and where Lexical's exporter DOES run, `$appendNodesToHTML` (`@lexical/html`) computes
+  // `excludeFromCopy('html')` but returns early on `exportDOM()`'s unconditional `{element: null}`
+  // BEFORE ever consulting it. Lexical's JSON clipboard (`$appendNodesToJSON`, `@lexical/clipboard`)
+  // asks with `'clone'` and HTML export asks with `'html'`, so both destinations answer the same.
   //
   // Excluding a node does not drop it silently: `$appendNodesToJSON` HOISTS the excluded node's own
   // children into its parent's list in its place. Every kind's marker and attribute bytes are
@@ -250,8 +275,9 @@ export class UnknownNode extends ElementNode {
   // visibility into which of a node's children a given selection will include — for every
   // construct whose display bytes lead, which is all of them but `ref`; see that override for the
   // one shape it deliberately does not close, and why.
-  override excludeFromCopy(destination: "clone" | "html"): boolean {
-    return this.getChildrenSize() > 0 ? false : destination !== "clone";
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- both destinations answer the same; the parameter keeps Lexical's signature so a caller can still pass one
+  override excludeFromCopy(_destination: "clone" | "html"): boolean {
+    return this.getChildrenSize() === 0;
   }
 
   // An `UnknownNode` is only meaningfully "selected" (and so only copy-included, per the

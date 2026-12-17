@@ -346,12 +346,74 @@ describe("UnknownNode", () => {
 
   // The predicate behind the same-namespace `application/x-lexical-editor` copy path:
   // @lexical/clipboard's `$appendNodesToJSON` computes node exclusion from
-  // `excludeFromCopy('html')` for EVERY copy-out format it handles, not only
-  // actual `text/html` generation (see `excludeFromCopy`'s own doc comment). A direct unit pin on
+  // `excludeFromCopy('clone')`, and HTML export from `excludeFromCopy('html')`; both answer the
+  // same (see `excludeFromCopy`'s own comment). A direct unit pin on
   // the predicate here — independent of the integration-level clipboard pins in
   // `optbreakClipboardFidelity.test.tsx` and `unknownClipboardFidelity.test.tsx` — catches a
   // regression to this method locally, without needing the full editor/selection/clipboard-event
   // machinery those pins exercise.
+  describe("isInline()", () => {
+    it("is a block when it holds a block child, as a sidebar holding paragraphs does", () => {
+      const { editor } = createBasicTestEnvironment([
+        ParaNode,
+        UnknownNode,
+        ImmutableTypedTextNode,
+      ]);
+      editor.update(() => {
+        const sidebar = $createUnknownNode("sidebar", "esb");
+        sidebar.append(
+          $createImmutableTypedTextNode("marker", "\\esb "),
+          $createParaNode("p").append($createTextNode("aside")),
+        );
+        expect(sidebar.isInline()).toBe(false);
+      });
+    });
+
+    it("is inline when it holds only text and inline children, as a figure or ref does", () => {
+      const { editor } = createBasicTestEnvironment([UnknownNode, ImmutableTypedTextNode]);
+      editor.update(() => {
+        const figure = $createUnknownNode("figure", "fig");
+        figure.append(
+          $createImmutableTypedTextNode("marker", "\\fig "),
+          $createTextNode("caption"),
+        );
+        const ref = $createUnknownNode("ref");
+        ref.append($createTextNode("GEN 1:1"));
+        expect(figure.isInline()).toBe(true);
+        expect(ref.isInline()).toBe(true);
+      });
+    });
+
+    it("is inline when it has no children", () => {
+      const { editor } = createBasicTestEnvironment([UnknownNode]);
+      editor.update(() => {
+        expect($createUnknownNode("optbreak").isInline()).toBe(true);
+      });
+    });
+
+    it("keeps a block construct at the root, where Lexical wraps inline root children in a paragraph", () => {
+      let sidebarKey = "";
+      let figureKey = "";
+      const { editor } = createBasicTestEnvironment([ParaNode, UnknownNode], () => {
+        const sidebar = $createUnknownNode("sidebar", "esb");
+        const figure = $createUnknownNode("figure", "fig");
+        sidebarKey = sidebar.getKey();
+        figureKey = figure.getKey();
+        $getRoot().append(
+          sidebar.append($createParaNode("p").append($createTextNode("aside"))),
+          figure.append($createTextNode("caption")),
+        );
+      });
+
+      editor.getEditorState().read(() => {
+        expect($getNodeByKey(sidebarKey)?.getParent()).toBe($getRoot());
+        const figureParent = $getNodeByKey(figureKey)?.getParent();
+        expect(figureParent).not.toBe($getRoot());
+        expect(figureParent?.getParent()).toBe($getRoot());
+      });
+    });
+  });
+
   describe("excludeFromCopy()", () => {
     it("does NOT exclude a CHILD-BEARING optbreak — what lets a copied optbreak survive the lexical-flavor paste path", () => {
       const { editor } = createBasicTestEnvironment([UnknownNode, ImmutableTypedTextNode]);
@@ -359,6 +421,7 @@ describe("UnknownNode", () => {
         const optbreak = $createUnknownNode("optbreak");
         optbreak.append($createImmutableTypedTextNode("marker", "//"));
         expect(optbreak.excludeFromCopy("html")).toBe(false);
+        expect(optbreak.excludeFromCopy("clone")).toBe(false);
       });
     });
 
@@ -368,6 +431,7 @@ describe("UnknownNode", () => {
         const optbreak = $createUnknownNode("optbreak");
         expect(optbreak.getChildrenSize()).toBe(0);
         expect(optbreak.excludeFromCopy("html")).toBe(true);
+        expect(optbreak.excludeFromCopy("clone")).toBe(true);
       });
     });
 
@@ -377,6 +441,7 @@ describe("UnknownNode", () => {
         const figure = $createUnknownNode("figure", "fig");
         figure.append($createImmutableTypedTextNode("marker", "\\fig "));
         expect(figure.excludeFromCopy("html")).toBe(false);
+        expect(figure.excludeFromCopy("clone")).toBe(false);
       });
     });
 
@@ -385,6 +450,7 @@ describe("UnknownNode", () => {
       editor.update(() => {
         const figure = $createUnknownNode("figure", "fig");
         expect(figure.excludeFromCopy("html")).toBe(true);
+        expect(figure.excludeFromCopy("clone")).toBe(true);
       });
     });
   });

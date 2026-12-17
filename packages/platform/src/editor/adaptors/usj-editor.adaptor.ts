@@ -57,9 +57,11 @@ import {
   isSerializedBookNode,
   isSerializedImmutableTableNode,
   isSerializedImmutableTypedTextNode,
+  isSerializedImpliedParaNode,
   isSerializedMarkerNode,
   isSerializedParaNode,
   isSerializedTextNode,
+  isSerializedUnknownNode,
   isSomeSerializedChapterNode,
   LoggerBasic,
   MARKER_TRAILING_SPACE_TEXT_TYPE,
@@ -145,7 +147,6 @@ import {
   hasStandardViewWhitespace,
   isBlockVerseLayout,
   isCollapsedNoteMode,
-  isSomeSerializedVerseNode,
   showParaMarkerPrefix,
 } from "shared-react";
 import {
@@ -276,7 +277,7 @@ export function serializeEditorState(
       // Standard view re-reads what it shows as text, and holds a stored no-break space as U+001A
       // where `~` is an ordinary character, so no other control character may come in as one.
       const content = isStandardView() ? usjWithoutControlCharacters(usj).content : usj.content;
-      children = insertImpliedParasRecurse(recurseNodes(content));
+      children = insertImpliedParas(recurseNodes(content));
       // After implied paragraphs exist, so the grouping only ever sees paragraph containers.
       // Only with a logger to report to: the helper checks for unreportable structure only then.
       if (isBlockVerseLayout(_viewOptions))
@@ -1269,33 +1270,46 @@ function recurseNodes(
 }
 
 /**
- * Insert implied paras around any other set of nodes that contain a text or verse element at the root.
- * @param nodes - Serialized nodes.
- * @returns nodes with any needed implied paras inserted.
+ * Encloses each run of inline nodes among the root's children in an implied para, so the loaded
+ * tree is the one Lexical keeps: Lexical wraps every inline child of the root in a paragraph (which
+ * the editor's node replacement makes an implied para), one paragraph per run of adjacent inline
+ * children. Building that wrapping here keeps a loaded document from changing on its first update,
+ * which the settle machinery's before/after comparisons rely on. The reverse adaptor splices each
+ * implied para's content back into the root, so the USJ is unchanged.
+ * @param nodes - The root's serialized children.
+ * @returns the root's children with any needed implied paras inserted.
  */
-function insertImpliedParasRecurse(nodes: SerializedLexicalNode[]): SerializedLexicalNode[] {
-  const validRootNodeIndex = nodes.findIndex(
-    (node) =>
-      isSerializedBookNode(node) ||
-      isSomeSerializedChapterNode(node) ||
-      isSerializedParaNode(node) ||
-      // A table is a block root in its own right; without this it would be swept into an implied
-      // para alongside any sibling text/verse nodes.
-      isSerializedImmutableTableNode(node),
-  );
-  const isValidRootNodeFound = validRootNodeIndex >= 0;
-  if (isValidRootNodeFound) {
-    const nodesBefore = insertImpliedParasRecurse(nodes.slice(0, validRootNodeIndex));
-    const validRootNode = nodes[validRootNodeIndex];
-    const nodesAfter = insertImpliedParasRecurse(nodes.slice(validRootNodeIndex + 1));
-    return [...nodesBefore, validRootNode, ...nodesAfter];
-  } else if (
-    nodes.some((node) => ("text" in node && "mode" in node) || isSomeSerializedVerseNode(node))
-  ) {
-    // If there are any text or verse nodes as a child of this root, enclose in an implied para node.
-    return [createImpliedPara(nodes)];
+function insertImpliedParas(nodes: SerializedLexicalNode[]): SerializedLexicalNode[] {
+  const children: SerializedLexicalNode[] = [];
+  let inlineRun: SerializedLexicalNode[] = [];
+  for (const node of nodes) {
+    if (!isSerializedBlockNode(node)) {
+      inlineRun.push(node);
+      continue;
+    }
+    if (inlineRun.length > 0) children.push(createImpliedPara(inlineRun));
+    inlineRun = [];
+    children.push(node);
   }
-  return nodes;
+  if (inlineRun.length > 0) children.push(createImpliedPara(inlineRun));
+  return children;
+}
+
+/**
+ * Whether a serialized root child is a block, one Lexical keeps at the root as it is. Mirrors the
+ * nodes' `isInline()`: a book, chapter, paragraph or table is a block, and so is an unknown
+ * construct holding a block (`UnknownNode.isInline` decides by content the same way); everything
+ * else is inline.
+ */
+function isSerializedBlockNode(node: SerializedLexicalNode): boolean {
+  if (isSerializedUnknownNode(node)) return node.children.some(isSerializedBlockNode);
+  return (
+    isSerializedBookNode(node) ||
+    isSomeSerializedChapterNode(node) ||
+    isSerializedParaNode(node) ||
+    isSerializedImpliedParaNode(node) ||
+    isSerializedImmutableTableNode(node)
+  );
 }
 
 /**

@@ -151,13 +151,13 @@ describe("VerseBlockNode", () => {
   // Every platform editor shares one Lexical namespace, so a payload copied here is accepted when
   // pasted into an ordinary editor - which registers no `VerseBlockNode` and would throw parsing
   // it. Excluding the wrapper sends its paragraphs in its place. Lexical's clipboard asks with
-  // `"html"` (`$appendNodesToJSON`), which is why that is the destination that matters.
+  // `"clone"` (`$appendNodesToJSON`) and HTML export asks with `"html"`, so both must exclude it.
   it("keeps itself out of the clipboard payload", () => {
     withEditor(nodes, () => {
       const verseBlock = $createVerseBlockNode("1");
 
       expect(verseBlock.excludeFromCopy("html")).toBe(true);
-      expect(verseBlock.excludeFromCopy("clone")).toBe(false);
+      expect(verseBlock.excludeFromCopy("clone")).toBe(true);
     });
   });
 

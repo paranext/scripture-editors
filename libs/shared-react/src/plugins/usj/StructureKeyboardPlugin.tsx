@@ -51,6 +51,7 @@ import {
   KEY_DOWN_COMMAND,
   LexicalNode,
   PASTE_COMMAND,
+  PasteCommandType,
   RangeSelection,
   SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from "lexical";
@@ -425,19 +426,22 @@ export function StructureKeyboardPlugin({
       );
     };
 
-    const $handlePaste = (event: ClipboardEvent): boolean => {
+    const $handlePaste = (event: PasteCommandType): boolean => {
       if (structureProtectionMode !== "protected") return false;
       const selection = $getSelection();
       if (selection && $shouldBlockSelectionReplacement(selection)) {
         event.preventDefault();
         return true;
       }
+      // Only a clipboard event carries clipboard data; a paste dispatched with an input or key
+      // event has none.
+      const clipboardData = "clipboardData" in event ? event.clipboardData : null;
       const namespace = nodeCopyNamespaceRef.current;
       const nodeCopy =
-        namespace && event.clipboardData ? nodeCopyIn(event.clipboardData, namespace) : undefined;
+        namespace && clipboardData ? nodeCopyIn(clipboardData, namespace) : undefined;
       const nodes = nodeCopy && $nodesFromNodeCopy(nodeCopy, loggerRef.current);
       if (nodes) return $insertSanitized(nodes, event, "paste");
-      return $sanitizeAndInsertTransfer(event.clipboardData, event, "paste");
+      return $sanitizeAndInsertTransfer(clipboardData, event, "paste");
     };
 
     // Whether the drag under way started in this editor, with a selection its dragstart let go.

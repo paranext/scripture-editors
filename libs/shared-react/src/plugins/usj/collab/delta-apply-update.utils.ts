@@ -744,6 +744,7 @@ function $delete(targetIndex: number, otLength: number, logger: LoggerBasic | un
       // Check if the deletion should remove this embed
       if (targetIndex <= currentIndex && currentIndex < targetIndex + remainingToDelete) {
         // The deletion spans this embed - remove it (every piece of one cut into pieces)
+        // eslint-disable-next-line scripture-editors/no-raw-carrier-accessors -- removes every piece of the embed
         $pieces(currentNode).forEach((piece) => piece.remove());
         logger?.debug(
           `Deleted embed node (key: ${currentNode.getKey()}) at currentIndex: ${currentIndex}. ` +

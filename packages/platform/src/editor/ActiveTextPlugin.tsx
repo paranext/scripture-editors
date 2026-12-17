@@ -99,6 +99,7 @@ export function ActiveTextPlugin({ viewOptions }: { viewOptions: ViewOptions | u
           // Into the caret host already there, if any: the element point in front of one is drawn
           // in it only because the browser re-resolves it there. Not `$placeCaretAtBoundary`, which
           // would put the caret in an editable next verse marker's own text.
+          // eslint-disable-next-line scripture-editors/no-raw-carrier-accessors -- the verse's last piece: the caret goes after all of it
           const after = $lastPiece(node).getIndexWithinParent() + 1;
           const host = para.getChildAtIndex(after);
           if ($isTextNode(host) && $isCaretHost(host)) host.select(0, 0);

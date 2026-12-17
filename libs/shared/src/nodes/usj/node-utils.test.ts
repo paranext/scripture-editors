@@ -1467,7 +1467,9 @@ describe("Editor Node Utilities", () => {
       });
 
       editor.getEditorState().read(() => {
-        const [item] = $getLogicalContentItems($getRoot().getFirstChildOrThrow(), true);
+        const para = $getRoot().getFirstChildOrThrow();
+        if (!$isParaNode(para)) throw new Error("Expected a para");
+        const [item] = $getLogicalContentItems(para, true);
         if (item?.type !== "text") throw new Error("Expected a text item");
 
         expect(item.length).toBe("a b".length);
@@ -1491,7 +1493,9 @@ describe("Editor Node Utilities", () => {
       });
 
       editor.getEditorState().read(() => {
-        const [item] = $getLogicalContentItems($getRoot().getFirstChildOrThrow(), true);
+        const para = $getRoot().getFirstChildOrThrow();
+        if (!$isParaNode(para)) throw new Error("Expected a para");
+        const [item] = $getLogicalContentItems(para, true);
         if (item?.type !== "text") throw new Error("Expected a text item");
 
         expect(item.length).toBe("a b".length);

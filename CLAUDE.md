@@ -102,7 +102,7 @@ This is an Nx monorepo containing the Platform.Bible scripture editor package an
 
 ### Core Technologies
 
-- **Lexical**: Facebook's extensible text editor framework (v0.43.0)
+- **Lexical**: Facebook's extensible text editor framework (v0.51.0)
 - **React**: UI framework for React-based packages (v18.3.1)
 - **TypeScript**: Primary development language
 - **Nx**: Monorepo build system and task runner

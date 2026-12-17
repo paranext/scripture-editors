@@ -16,7 +16,7 @@ import {
   INSERT_LINE_BREAK_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
   INTERNAL_$isBlock,
-  LexicalCommand,
+  AnyLexicalCommand,
   LexicalEditor,
   LexicalNode,
   RangeSelection,
@@ -101,18 +101,17 @@ function registerEveryPieceHandler(editor: LexicalEditor): () => void {
       // replace) does Lexical's own insertion run, whose text split this is.
       COMMAND_PRIORITY_EDITOR,
     ),
-    ...[INSERT_PARAGRAPH_COMMAND, INSERT_LINE_BREAK_COMMAND].map(
-      (command: LexicalCommand<unknown>) =>
-        editor.registerCommand(
-          command,
-          () => {
-            $splitCarrierAtBreak();
-            return false;
-          },
-          // Low, never handling the command: after every handler that claims a break (a guard that
-          // refuses it, a split of its own) and before the generic one, whose text split this is.
-          COMMAND_PRIORITY_LOW,
-        ),
+    ...[INSERT_PARAGRAPH_COMMAND, INSERT_LINE_BREAK_COMMAND].map((command: AnyLexicalCommand) =>
+      editor.registerCommand(
+        command,
+        () => {
+          $splitCarrierAtBreak();
+          return false;
+        },
+        // Low, never handling the command: after every handler that claims a break (a guard that
+        // refuses it, a split of its own) and before the generic one, whose text split this is.
+        COMMAND_PRIORITY_LOW,
+      ),
     ),
   );
 }

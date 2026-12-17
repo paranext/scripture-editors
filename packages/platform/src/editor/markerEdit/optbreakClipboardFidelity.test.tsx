@@ -32,17 +32,15 @@
  *   fast path (see the clipboard semantics doc) reconstructs nodes via `@lexical/clipboard`'s
  *   JSON generator/parser, not DOM `importDOM`. That generator (`$appendNodesToJSON`, inside
  *   `@lexical/clipboard`'s `LexicalClipboard.dev.js`) computes `shouldExclude` from
- *   `currentNode.excludeFromCopy('html')` — the literal string `'html'`, hardcoded, for EVERY
- *   copy-out destination `$appendNodesToJSON` handles (`'clone'` is never passed by any
- *   Lexical-shipped code path in the installed version). An `UnknownNode` that excludes itself
+ *   `currentNode.excludeFromCopy('clone')`. An `UnknownNode` that excludes itself
  *   unconditionally from that check loses its content on exclusion: `$appendNodesToJSON` does not
  *   drop an excluded node silently — it HOISTS the excluded node's own children into the parent's
  *   list in its place. For an optbreak, that strands the `//` `ImmutableTypedTextNode` (a
  *   DecoratorNode) as a bare sibling with no owning `UnknownNode` wrapper: `$parseSerializedNode`
  *   on paste reconstructs a loose decorator, not a recognized optbreak — `$isUnknownNode` is false
  *   for it, and nothing re-tokenizes a decorator's text. `text/html` is UNAFFECTED by this whole
- *   mechanism: `$appendNodesToHTML` (`@lexical/html`) computes the same `excludeFromCopy('html')`
- *   value but returns early on `UnknownNode`'s unconditional `{element: null}` export BEFORE ever
+ *   mechanism: `$appendNodesToHTML` (`@lexical/html`) computes `excludeFromCopy('html')`, which
+ *   answers the same, but returns early on `UnknownNode`'s unconditional `{element: null}` export BEFORE ever
  *   consulting it — so narrowing `UnknownNode.excludeFromCopy` to leave a CHILD-BEARING "optbreak"
  *   out of the exclusion (see `UnknownNode.ts`) changes ONLY the lexical-JSON flavor. The SECOND,
  *   independent gap: a selection whose ending boundary resolves to an ELEMENT-type point ON the

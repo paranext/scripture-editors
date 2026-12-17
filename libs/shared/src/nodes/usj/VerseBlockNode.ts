@@ -113,11 +113,13 @@ export class VerseBlockNode extends ElementNode {
    * Every platform editor shares one Lexical namespace, so a payload copied from a block verse
    * editor is accepted when pasted into an ordinary one - which registers no `VerseBlockNode`, so
    * `$parseSerializedNode` would throw on the unknown type and `onError` would rethrow and tear the
-   * editor down. `TypedMarkNode` and `UnknownNode` exclude themselves the same way; Lexical's
-   * clipboard only ever asks with `"html"`.
+   * editor down. `TypedMarkNode` and `UnknownNode` exclude themselves the same way. Lexical asks
+   * with `"clone"` when it builds that payload and with `"html"` when it exports HTML, so both
+   * answer the same.
    */
-  override excludeFromCopy(destination: "clone" | "html"): boolean {
-    return destination !== "clone";
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- both destinations answer the same; the parameter keeps Lexical's signature so a caller can still pass one
+  override excludeFromCopy(_destination: "clone" | "html"): boolean {
+    return true;
   }
 
   override exportJSON(): SerializedVerseBlockNode {

@@ -1873,7 +1873,7 @@ function $createCharNodeLike(charNode: CharNode): CharNode {
  * - `isBackward` must be captured by the caller *before* mutating: a backward range's anchor is the
  *   *last* target, so swapping the roles keeps it backward instead of normalizing to forward.
  * - `$getSelection()` is re-fetched rather than reusing the caller's `selection`: `$unwrapNode`
- *   splices a CharNode out with `NodeCaret.splice`, which calls `replace()` on it (Lexical 0.43.0,
+ *   splices a CharNode out with `NodeCaret.splice`, which calls `replace()` on it (Lexical 0.51.0,
  *   `NodeCaret.splice` → `target.replace(node)`), and `LexicalNode.replace` clones the active
  *   selection and `$setSelection`s the clone. So the caller's parameter can be a detached object
  *   that it would be pointless to mutate. Note this is the CharNode's own `ElementNode.replace()`,

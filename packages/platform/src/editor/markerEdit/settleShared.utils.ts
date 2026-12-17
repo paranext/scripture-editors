@@ -24,6 +24,7 @@ import { SerializedLexicalNode } from "lexical";
 import {
   getEditableCallerText,
   isSerializedBookNode,
+  isSerializedImpliedParaNode,
   isSerializedMarkerNode,
   isSerializedSynthesizedMarkerNode,
   BookNode,
@@ -180,7 +181,13 @@ export function $serializeExpandedNoteContent(
     },
     noteViewOptions,
   ).root.children;
-  const wrapper = topLevel.length === 1 ? (topLevel[0] as { children?: unknown }) : undefined;
+  // A note is inline, so the adaptor holds it at the root in an implied paragraph.
+  const [impliedPara] = topLevel;
+  const noteLevel =
+    topLevel.length === 1 && isSerializedImpliedParaNode(impliedPara)
+      ? impliedPara.children
+      : topLevel;
+  const wrapper = noteLevel.length === 1 ? (noteLevel[0] as { children?: unknown }) : undefined;
   const wrapperChildren = Array.isArray(wrapper?.children)
     ? (wrapper.children as SerializedLexicalNode[])
     : undefined;

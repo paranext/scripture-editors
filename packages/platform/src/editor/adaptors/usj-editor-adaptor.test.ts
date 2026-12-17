@@ -1926,12 +1926,14 @@ describe("unknown-node display (USFM byte runs, editable mode)", () => {
     return { ...EMPTY_USJ, content: [markerObject] };
   }
 
-  /** Serializes `usj` and returns the first (only) top-level node's children. */
+  /** Serializes `usj` and returns the first (only) top-level node's children. An inline construct
+   * sits at the root in an implied paragraph, so it is looked for there too. */
   function unknownChildren(usj: Usj, viewOptions?: ViewOptions): SerializedLexicalNode[] {
     initialize(undefined, undefined);
     reset();
     const state = serializeEditorState(usj, viewOptions);
-    const node = state.root.children[0];
+    const [first] = state.root.children;
+    const node = isSerializedImpliedParaNode(first) ? first.children[0] : first;
     if (!isSerializedUnknownNode(node)) throw new Error("No unknown node found");
     return node.children;
   }

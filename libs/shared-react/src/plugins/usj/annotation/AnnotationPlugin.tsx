@@ -20,7 +20,7 @@ import {
   INSERT_PARAGRAPH_COMMAND,
   isDOMTextNode,
   KEY_ENTER_COMMAND,
-  LexicalCommand,
+  AnyLexicalCommand,
   LexicalEditor,
   LexicalNode,
   NodeKey,
@@ -218,7 +218,7 @@ function useAnnotations(editor: LexicalEditor, markNodeMap: Map<string, Set<Node
         KEY_ENTER_COMMAND,
         INSERT_PARAGRAPH_COMMAND,
         INSERT_LINE_BREAK_COMMAND,
-      ].map((command: LexicalCommand<unknown>) =>
+      ].map((command: AnyLexicalCommand) =>
         editor.registerCommand(
           command,
           () => $restoreCaretBeforeCommand(editor),
