@@ -17,7 +17,6 @@ import {
   $isMarkerTrailingSeparator,
   $isTypedMarkNode,
   trimmedTextRange,
-  TypedMarkNode,
 } from "shared";
 import {
   $getNodeByKey,
@@ -163,7 +162,7 @@ export function $paintIntervalsOf(
     }
   }
   for (const key of markKeys) {
-    const mark = $getNodeByKey<TypedMarkNode>(key);
+    const mark = $getNodeByKey(key);
     if (!$isTypedMarkNode(mark) || !mark.isAttached()) continue;
     for (const leaf of $leavesOf(mark))
       pieces.push({ leaf, start: 0, end: $paintSize(leaf), inMark: true });

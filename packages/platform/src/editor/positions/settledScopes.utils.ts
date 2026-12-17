@@ -61,10 +61,9 @@ import {
   $getNodeByKey,
   $getRoot,
   $isElementNode,
-  $parseSerializedNode,
   createEditor,
+  EditorState,
   Klass,
-  LexicalEditor,
   LexicalNode,
   LexicalNodeReplacement,
   NodeKey,
@@ -167,36 +166,31 @@ function $buildScopeFragment(
 }
 
 /**
- * A headless editor holding `rebuilt` as its root children, or `undefined` when the rebuild will
- * not parse (a node kind the registry does not carry, or one the root refuses).
+ * A document holding `rebuilt` as its root children, or `undefined` when the rebuild will not parse
+ * (a node kind the registry does not carry, or one the root refuses).
  *
- * The scratch never renders — it has no root element, so its commit skips reconciliation
- * entirely — and exists only so the settled nodes can be walked by the same `$` functions that
- * walk the live tree. `discrete: true` commits it synchronously, so its state is readable the
- * moment this returns.
+ * It exists only so the settled nodes can be walked by the same `$` functions that walk the live
+ * tree. It is parsed, never set on an editor: that would run Lexical's root transform, which wraps
+ * an inline root child, such as the one note a note scope holds, in a paragraph.
  */
 function materializeScratch(
   nodes: readonly (Klass<LexicalNode> | LexicalNodeReplacement)[],
   rebuilt: SerializedLexicalNode[],
-): LexicalEditor | undefined {
-  const scratch = createEditor({
+): EditorState | undefined {
+  // Throws every error it meets: `parseEditorState` hands an error to `onError` and would
+  // otherwise return the document as far as it got.
+  const editor = createEditor({
     nodes: [...nodes],
     onError: (error) => {
       throw error;
     },
   });
   try {
-    scratch.update(
-      () => {
-        const root = $getRoot();
-        rebuilt.forEach((child) => root.append($parseSerializedNode(child)));
-      },
-      { discrete: true },
-    );
+    const root = { ...editor.getEditorState().toJSON().root, children: rebuilt };
+    return editor.parseEditorState({ root });
   } catch {
     return undefined;
   }
-  return scratch;
 }
 
 /** Separates a signature's fields so two different splits of the same characters can never read
@@ -279,12 +273,12 @@ function $planOver(
   liveNodes: readonly LexicalNode[],
   liveFragment: FragmentAccumulator | undefined,
   liveCut: TransientCut | undefined,
-  scratch: LexicalEditor,
+  scratch: EditorState,
   carried: Pick<CarriedPreservedRuns, "live"> | undefined,
   context: SettledPositionContext,
   $settledSide: () => SettledSideLayout | undefined,
 ): SettleScopePlan | undefined {
-  const built = scratch.getEditorState().read(() => {
+  const built = scratch.read(() => {
     const layout = $settledSide();
     if (!layout) return undefined;
     const { fragment } = layout;

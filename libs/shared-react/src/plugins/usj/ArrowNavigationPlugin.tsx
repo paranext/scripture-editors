@@ -11,7 +11,7 @@ import { $advancePastParaPrefixes, $isBookPrefixNode } from "./ParaMarkerPrefixC
 import { $opaqueBlockAncestor } from "./OpaqueBlockGuardPlugin";
 import { ViewOptions } from "../../views/view-options.utils";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $findMatchingParent } from "@lexical/utils";
+import { $findMatchingParent, mergeRegister } from "@lexical/utils";
 import {
   $getRoot,
   $getSelection,
@@ -21,8 +21,11 @@ import {
   $isRangeSelection,
   $isTextNode,
   COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_LOW,
   ElementNode,
   KEY_DOWN_COMMAND,
+  MOVE_TO_END,
+  MOVE_TO_START,
   LexicalEditor,
   LexicalNode,
   PointType,
@@ -198,7 +201,26 @@ export function ArrowNavigationPlugin({
 }): null {
   const [editor] = useLexicalComposerContext();
   useArrowKeys(editor, viewOptions);
+  useEffect(() => registerBrowserLineEdgeKeys(editor), [editor]);
   return null;
+}
+
+/**
+ * Leaves Home and End (Cmd+Left and Cmd+Right on a Mac), alone and with Shift, to the browser.
+ *
+ * Lexical answers them itself in a paragraph that starts or ends with a decorator, by moving to that
+ * edge of the PARAGRAPH. Here the decorator is often a paragraph's own marker, which no caret may
+ * come before, and in a paragraph of several lines the key means the edge of the line.
+ *
+ * @param editor - The editor to register on.
+ * @returns A function that unregisters both.
+ */
+export function registerBrowserLineEdgeKeys(editor: LexicalEditor): () => void {
+  // Claimed, so Lexical's own handlers don't run, but not prevented, so the browser still moves.
+  return mergeRegister(
+    editor.registerCommand(MOVE_TO_START, () => true, COMMAND_PRIORITY_LOW),
+    editor.registerCommand(MOVE_TO_END, () => true, COMMAND_PRIORITY_LOW),
+  );
 }
 
 /**

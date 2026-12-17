@@ -44,7 +44,7 @@ async function spaceTypedAfterVerse(
     }),
   );
   const screen = editor.getEditorState().read(() => {
-    const para = $getRoot().getFirstChildOrThrow<ElementNode>();
+    const para = $getRoot().getFirstChildOrThrow() as ElementNode;
     return para
       .getAllTextNodes()
       .map((node) => `[${node.getType()}:${node.getTextContent()}]`)

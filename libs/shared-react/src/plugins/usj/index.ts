@@ -2,6 +2,7 @@ export * from "./annotation";
 export * from "./collab";
 
 export * from "./ArrowNavigationPlugin";
+export * from "./BrowserDragPlugin";
 export * from "./bookAndChapterLines.utils";
 export * from "./CharNodePlugin";
 export * from "./claimedBeforeInput.utils";

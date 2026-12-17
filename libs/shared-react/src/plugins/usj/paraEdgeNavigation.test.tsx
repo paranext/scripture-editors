@@ -251,8 +251,7 @@ describe("paragraph-edge arrow stops", () => {
 
     const li2Text = () =>
       editor.read(() =>
-        $getRoot()
-          .getChildAtIndex<ParaNode>(1)!
+        ($getRoot().getChildAtIndex(1)! as ParaNode)
           .getChildren()
           // A bare host is recognized by its mark, never by its text: an unmarked zero-width
           // space left behind would be saved as content, so it must show up here.
@@ -366,7 +365,7 @@ describe("LeadingVerseCaretGuardPlugin", () => {
   it("leaves a caret put there any other way as it was", async () => {
     const { editor } = await environment();
     updateNow(editor, () => {
-      $getRoot().getChildAtIndex<ParaNode>(1)!.select(1, 1);
+      ($getRoot().getChildAtIndex(1)! as ParaNode).select(1, 1);
     });
     updateNow(editor, () => {
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -378,7 +377,7 @@ describe("LeadingVerseCaretGuardPlugin", () => {
   it("puts no host after a marker that no verse number follows", async () => {
     const { editor } = await environment();
     updateNow(editor, () => {
-      $getRoot().getChildAtIndex<ParaNode>(2)!.select(1, 1);
+      ($getRoot().getChildAtIndex(2)! as ParaNode).select(1, 1);
     });
     updateNow(editor, () => {
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -403,7 +402,7 @@ describe("an empty verse", () => {
             $createTextNode("fifth"),
           ),
         );
-      $getRoot().getFirstChildOrThrow<ParaNode>().select(2, 2);
+      ($getRoot().getFirstChildOrThrow() as ParaNode).select(2, 2);
     });
     updateNow(editor, () => {
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -436,7 +435,7 @@ describe("an empty verse", () => {
             $createTextNode("sixth"),
           ),
         );
-      $getRoot().getFirstChildOrThrow<ParaNode>().select(2, 2);
+      ($getRoot().getFirstChildOrThrow() as ParaNode).select(2, 2);
     });
     updateNow(editor, () => {
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -595,7 +594,7 @@ describe("paragraph-edge arrow stops with a milestone at a paragraph's start", (
 
     // The same stop, spelled in front of the milestone rather than past it.
     updateNow(editor, () => {
-      const q1 = $getRoot().getLastChildOrThrow<ParaNode>();
+      const q1 = $getRoot().getLastChildOrThrow() as ParaNode;
       q1.getChildren()
         .filter($isCaretHost)
         .forEach((host) => host.remove());
@@ -626,7 +625,7 @@ describe("a caret in front of a paragraph's marker glyph", () => {
   /** Collapses the caret to the very start of `\\li2`, in front of its glyph. */
   function atLi2Start(editor: LexicalEditor) {
     updateNow(editor, () => {
-      $getRoot().getChildAtIndex<ParaNode>(1)!.select(0, 0);
+      ($getRoot().getChildAtIndex(1)! as ParaNode).select(0, 0);
     });
   }
 
@@ -915,7 +914,7 @@ describe("the stop before a leading verse number", () => {
   it("a backward word delete merges the paragraph, as Backspace does, and keeps its marker", async () => {
     const { editor } = await atStopBeforeVerse2();
     const glyphKey = editor.read(() =>
-      $getRoot().getChildAtIndex<ParaNode>(0)!.getFirstChild()!.getKey(),
+      ($getRoot().getChildAtIndex(0)! as ParaNode).getFirstChild()!.getKey(),
     );
 
     act(() => {
@@ -925,7 +924,7 @@ describe("the stop before a leading verse number", () => {
 
     expect(paragraphs(editor)).toEqual(["\\p firstsecond", "\\q1 third"]);
     expect(
-      editor.read(() => $getRoot().getChildAtIndex<ParaNode>(0)!.getFirstChild()!.getKey()),
+      editor.read(() => ($getRoot().getChildAtIndex(0)! as ParaNode).getFirstChild()!.getKey()),
     ).toBe(glyphKey);
   });
 
@@ -953,8 +952,8 @@ describe("the stop before a leading verse number", () => {
       // The editor still takes edits: a broken selection would throw here.
       updateSelection(
         editor,
-        editor.read(() =>
-          $getRoot().getLastChildOrThrow<ParaNode>().getLastChildOrThrow<TextNode>(),
+        editor.read(
+          () => ($getRoot().getLastChildOrThrow() as ParaNode).getLastChildOrThrow() as TextNode,
         ),
         0,
       );
@@ -1003,7 +1002,7 @@ describe("the stop before a leading verse number", () => {
     });
 
     updateNow(editor, () => {
-      $getRoot().getChildAtIndex<ParaNode>(1)!.select(1, 1);
+      ($getRoot().getChildAtIndex(1)! as ParaNode).select(1, 1);
     });
     updateNow(editor, () => {
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -1021,7 +1020,7 @@ describe("the stop before a leading verse number", () => {
 
     // ←, as the browser collapses the range to its start.
     updateNow(editor, () => {
-      $getRoot().getChildAtIndex<ParaNode>(1)!.select(1, 1);
+      ($getRoot().getChildAtIndex(1)! as ParaNode).select(1, 1);
     });
     updateNow(editor, () => {
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -1035,7 +1034,7 @@ describe("the stop before a leading verse number", () => {
     // Enter at the stop, as the editor splits there: the host, the verse number and the text go
     // to a new paragraph with a glyph of its own.
     updateNow(editor, () => {
-      const li2 = $getRoot().getChildAtIndex<ParaNode>(1)!;
+      const li2 = $getRoot().getChildAtIndex(1)! as ParaNode;
       const moved = li2.getChildren().slice(1);
       const split = $createGutterParaNode("li2");
       li2.insertAfter(split);
@@ -1067,7 +1066,7 @@ describe("the stop before a leading verse number", () => {
     });
 
     updateNow(editor, () => {
-      $getRoot().getChildAtIndex<ParaNode>(1)!.select(1, 1);
+      ($getRoot().getChildAtIndex(1)! as ParaNode).select(1, 1);
     });
     updateNow(editor, () => {
       editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
@@ -1131,8 +1130,8 @@ describe("the stop before a leading verse number", () => {
     );
     updateNow(editor, () => {
       // In front of the glyph: the invisible position the stops never leave a caret at.
-      $getRoot().getChildAtIndex<ParaNode>(2)!.select(0, 0);
-      $deletePara($getRoot().getChildAtIndex<ParaNode>(1)!, "deleteForward");
+      ($getRoot().getChildAtIndex(2)! as ParaNode).select(0, 0);
+      $deletePara($getRoot().getChildAtIndex(1)! as ParaNode, "deleteForward");
     });
 
     expect(stopOf(editor)).toBe('"third"@0');

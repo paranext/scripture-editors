@@ -18,7 +18,7 @@ import {
   SELECTION_CHANGE_COMMAND,
 } from "lexical";
 import { useEffect } from "react";
-import { $caretHostAtBoundary, $isCaretHost, $placeCaretAtBoundary } from "shared";
+import { $lastPiece, $caretHostAtBoundary, $isCaretHost, $placeCaretAtBoundary } from "shared";
 import { $isSomeVerseNode, SomeVerseNode } from "../../nodes/usj";
 
 /**
@@ -105,7 +105,11 @@ export function $moveForwardOutOfEmptyVerse(): boolean {
   if (!$isCaretHost(host) || !$isSomeVerseNode(host.getPreviousSibling())) return false;
   const nextVerse = host.getNextSibling();
   if (!$isSomeVerseNode(nextVerse)) return false;
-  $placeCaretAtBoundary(nextVerse.getParentOrThrow(), nextVerse.getIndexWithinParent() + 1);
+  $placeCaretAtBoundary(
+    nextVerse.getParentOrThrow(),
+    // eslint-disable-next-line scripture-editors/no-raw-carrier-accessors -- the verse number's last piece: the caret goes after all of it
+    $lastPiece(nextVerse).getIndexWithinParent() + 1,
+  );
   return true;
 }
 

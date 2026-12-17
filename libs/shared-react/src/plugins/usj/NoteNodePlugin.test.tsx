@@ -386,7 +386,7 @@ describe("NoteNodePlugin", () => {
       );
 
       editor.getEditorState().read(() => {
-        const note = $getNodeByKey<NoteNode>(noteKey);
+        const note = $getNodeByKey(noteKey) as NoteNode | null;
         expect(note?.isAttached()).toBe(true);
         // The caller text stays INSIDE the note...
         const noteTexts = note
@@ -428,13 +428,13 @@ describe("NoteNodePlugin", () => {
       // The opening glyph is deleted: the caller's first piece is now the note's first child.
       await act(async () => {
         editor.update(() => {
-          const note = $getNodeByKey<NoteNode>(noteKey);
+          const note = $getNodeByKey(noteKey) as NoteNode | null;
           for (const child of note?.getChildren() ?? []) if ($isMarkerNode(child)) child.remove();
         });
       });
 
       editor.getEditorState().read(() => {
-        const note = $getNodeByKey<NoteNode>(noteKey);
+        const note = $getNodeByKey(noteKey) as NoteNode | null;
         expect(note?.getTextContent().startsWith(callerText)).toBe(true);
         const para = $getRoot().getChildren().filter($isParaNode)[0];
         expect(
@@ -465,7 +465,7 @@ describe("NoteNodePlugin", () => {
       );
 
       editor.getEditorState().read(() => {
-        const note = $getNodeByKey<NoteNode>(noteKey);
+        const note = $getNodeByKey(noteKey) as NoteNode | null;
         expect(note?.isAttached()).toBe(true);
         // The stray text was moved out to the paragraph, ahead of the note.
         const para = $getRoot().getChildren().filter($isParaNode)[0];
@@ -505,14 +505,14 @@ describe("NoteNodePlugin", () => {
       // What an annotation's split and re-merge leaves behind: the text node marked dirty.
       await act(async () => {
         editor.update(() => {
-          const space = $getNodeByKey<NoteNode>(noteKey)?.getChildAtIndex(4);
+          const space = ($getNodeByKey(noteKey) as NoteNode | null)?.getChildAtIndex(4);
           if (!$isTextNode(space)) throw new Error("Expected the note's content space");
           space.markDirty();
         });
       });
 
       editor.getEditorState().read(() => {
-        expect(noteLayout($getNodeByKey<NoteNode>(noteKey))).toEqual(
+        expect(noteLayout($getNodeByKey(noteKey) as NoteNode | null)).toEqual(
           `caller|sep|char:xo|sep|text:" "|sep|char:xt|sep`,
         );
       });
@@ -528,14 +528,14 @@ describe("NoteNodePlugin", () => {
 
       await act(async () => {
         editor.update(() => {
-          const space = $getNodeByKey<NoteNode>(noteKey)?.getChildAtIndex(4);
+          const space = ($getNodeByKey(noteKey) as NoteNode | null)?.getChildAtIndex(4);
           if (!$isTextNode(space)) throw new Error("Expected the note's content space");
           space.setTextContent(" a ");
         });
       });
 
       editor.getEditorState().read(() => {
-        expect(noteLayout($getNodeByKey<NoteNode>(noteKey))).toEqual(
+        expect(noteLayout($getNodeByKey(noteKey) as NoteNode | null)).toEqual(
           `caller|sep|char:xo|sep|text:" a "|sep|char:xt|sep`,
         );
       });
@@ -555,7 +555,7 @@ describe("NoteNodePlugin", () => {
       });
 
       editor.getEditorState().read(() => {
-        expect(noteLayout($getNodeByKey<NoteNode>(noteKey))).toEqual(
+        expect(noteLayout($getNodeByKey(noteKey) as NoteNode | null)).toEqual(
           `caller|sep|char:xo|sep|text:" "|char:xt|sep`,
         );
       });
@@ -573,7 +573,9 @@ describe("NoteNodePlugin", () => {
       });
 
       editor.getEditorState().read(() => {
-        expect(noteLayout($getNodeByKey<NoteNode>(noteKey))).toEqual(`caller|sep|text:"note text"`);
+        expect(noteLayout($getNodeByKey(noteKey) as NoteNode | null)).toEqual(
+          `caller|sep|text:"note text"`,
+        );
       });
     });
 
@@ -599,7 +601,7 @@ describe("NoteNodePlugin", () => {
       );
 
       editor.getEditorState().read(() => {
-        expect(noteLayout($getNodeByKey<NoteNode>(noteKey))).toEqual(
+        expect(noteLayout($getNodeByKey(noteKey) as NoteNode | null)).toEqual(
           `marker:\\f|caller|sep|char:ft|sep|marker:\\f*`,
         );
       });
@@ -628,7 +630,7 @@ describe("NoteNodePlugin", () => {
 
         await act(async () => {
           editor.update(() => {
-            const separator = $getNodeByKey<NoteNode>(noteKey)?.getChildAtIndex(3);
+            const separator = ($getNodeByKey(noteKey) as NoteNode | null)?.getChildAtIndex(3);
             if (!$isMarkerTrailingSeparator(separator) || !$isTextNode(separator))
               throw new Error("Expected a separator");
             separator.setTextContent(typed);
@@ -636,7 +638,7 @@ describe("NoteNodePlugin", () => {
         });
 
         editor.getEditorState().read(() => {
-          expect(noteLayout($getNodeByKey<NoteNode>(noteKey))).toEqual(layout);
+          expect(noteLayout($getNodeByKey(noteKey) as NoteNode | null)).toEqual(layout);
         });
       },
     );
@@ -655,7 +657,9 @@ describe("NoteNodePlugin", () => {
       });
 
       editor.getEditorState().read(() => {
-        expect(noteLayout($getNodeByKey<NoteNode>(noteKey))).toEqual(`caller|sep|char:xo|sep`);
+        expect(noteLayout($getNodeByKey(noteKey) as NoteNode | null)).toEqual(
+          `caller|sep|char:xo|sep`,
+        );
       });
     });
   });
@@ -765,11 +769,11 @@ async function updateNoteNodeText(
 }
 
 function getNoteCaller(noteNode: NoteNode | undefined): string | undefined {
-  return noteNode?.getChildAtIndex<ImmutableNoteCallerNode>(0)?.getCaller();
+  return (noteNode?.getChildAtIndex(0) as ImmutableNoteCallerNode | null)?.getCaller();
 }
 
 function getPreviewText(noteNode: NoteNode | undefined): string | undefined {
-  return noteNode?.getChildAtIndex<ImmutableNoteCallerNode>(0)?.getPreviewText();
+  return (noteNode?.getChildAtIndex(0) as ImmutableNoteCallerNode | null)?.getPreviewText();
 }
 
 /** A note's direct children, one token each: a separator must be the tagged engine separator and

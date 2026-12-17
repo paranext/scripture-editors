@@ -10,7 +10,11 @@ import {
   mountInView,
   MountedInView,
 } from "../annotationLocations/annotationLocations.test-helpers";
-import { $textContaining, twoParaUsj } from "../positions/positions.test-helpers";
+import {
+  $chapterAttributeSpan,
+  $textContaining,
+  twoParaUsj,
+} from "../positions/positions.test-helpers";
 import { pendingOracleView } from "./pendingSettledOracle.test-helpers";
 import { Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
@@ -26,7 +30,6 @@ import {
   TextNode,
 } from "lexical";
 import {
-  $isCharNode,
   $isMarkerNode,
   $isTypedMarkNode,
   $logicalText,
@@ -139,7 +142,7 @@ describe("an annotation and the marker edits the engine holds pending", () => {
       // Still the span as loaded, with the typed byte in its glyph: nothing settled.
       mounted.lexical.getEditorState().read(() => {
         expect($logicalText($find($isMarkerNode))).toBe("x\\cp");
-        expect($isCharNode($getRoot().getChildren()[2])).toBe(true);
+        expect($chapterAttributeSpan().getMarker()).toBe("cp");
       });
       expect(documentText(mounted)).not.toBe(before);
       mounted.unmount();

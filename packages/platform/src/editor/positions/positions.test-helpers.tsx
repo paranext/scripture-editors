@@ -20,10 +20,12 @@ import { $getRoot, $isTextNode, LexicalEditor, NodeKey, TextNode } from "lexical
 import {
   $getLogicalContentItems,
   $isCharNode,
+  $isImpliedParaNode,
   $isMarkerNode,
   $isNoteNode,
   $isParaNode,
   $isUnknownNode,
+  CharNode,
   createMarkerLookup,
   defaultStyleInfo,
   getPendedDisplayOwners,
@@ -120,13 +122,23 @@ export function chapterCaCharUsj(): Usj {
   };
 }
 
+/** The `\ca`/`\cp` span beside the chapter, which the root holds in an implied paragraph. */
+export function $chapterAttributeSpan(): CharNode {
+  const span = $getRoot()
+    .getChildren()
+    .filter($isImpliedParaNode)
+    .flatMap((para) => para.getChildren())
+    .find($isCharNode);
+  if (!span) throw new Error("no \\ca or \\cp span beside the chapter");
+  return span;
+}
+
 /** Retype the root-level `\ca` span's value, leaving the caret on it: the edit that pends the
  * chapter scope. `value` carries the NBSP separator the display run renders. */
 export async function typeChapterCaValue(lexical: LexicalEditor, value: string): Promise<void> {
   await act(async () => {
     lexical.update(() => {
-      const span = $getRoot().getChildren().find($isCharNode);
-      if (!span) throw new Error("no root-level \\ca span");
+      const span = $chapterAttributeSpan();
       const text = span
         .getChildren()
         .find((child): child is TextNode => $isTextNode(child) && !$isMarkerNode(child));

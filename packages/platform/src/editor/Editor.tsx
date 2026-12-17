@@ -171,6 +171,7 @@ import {
   AnnotationRange,
   AnnotationRef,
   ArrowNavigationPlugin,
+  BrowserDragPlugin,
   CharNodePlugin,
   clearStaleDomSelection,
   ClipboardPlugin,
@@ -1904,31 +1905,7 @@ const Editor = forwardRef(function Editor<TLogger extends LoggerBasic>(
       // A stale `noteKeyOrIndex` leaves nothing to select, and the update above then commits
       // nothing - disarm rather than leave the listener armed for whatever commit happens next.
       unregisterTagRelease?.();
-      if (skipDomSelection) {
-        clearStaleDomSelection(editor);
-        // With no DOM selectionchange to fire, SELECTION_CHANGE_COMMAND never dispatches on its
-        // own, so ScriptureReferencePlugin (which reports scrRef only from that command) and
-        // OnSelectionChangePlugin (which drives `onSelectionChange`) never hear about this move.
-        // Dispatch it explicitly, the same way a live caret move would, so the host learns both.
-        // Wrapped in its own SKIP_DOM_SELECTION_TAG update, the same protection the placement
-        // update above carries: a caret-guard plugin reacting to this command (a trailing note
-        // host, say) can still correct the selection or even insert a node, and without the tag
-        // that correction's own DOM-selection reconcile would write a selection into this
-        // unfocused root and, as an intrinsic browser side effect, focus it - the exact steal this
-        // whole branch exists to avoid.
-        const unregisterDispatchTagRelease = releaseTagsAfterNextCommit(
-          editor,
-          SKIP_DOM_SELECTION_TAG,
-        );
-        editor.update(
-          () => {
-            $addUpdateTag(SKIP_DOM_SELECTION_TAG);
-            editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
-          },
-          { discrete: true },
-        );
-        unregisterDispatchTagRelease();
-      }
+      if (skipDomSelection) clearStaleDomSelection(editor);
     },
     selectNoteTextOffset(noteKeyOrIndex, utf16Offset, options) {
       editorRef.current?.update(() => {
@@ -2131,6 +2108,9 @@ const Editor = forwardRef(function Editor<TLogger extends LoggerBasic>(
     }
 
     if (!inputs.onUsjChange) return;
+    // Before the first load there is no document to compare with, so a commit without ops (a plugin
+    // registering its transforms over the blank tree) would announce the one about to load.
+    if (isSkippedForOps && lastNotifiedUsjRef.current === undefined) return;
     const settled = inputs.readSettledUsj();
     if (!settled) return;
     if (ops.length === 0 && deepEqual(lastNotifiedUsjRef.current, settled)) return;
@@ -2252,6 +2232,7 @@ const Editor = forwardRef(function Editor<TLogger extends LoggerBasic>(
           <ActiveTextPlugin viewOptions={viewOptions} />
           <AnnotationPlugin ref={annotationRef} logger={stableLogger} viewOptions={viewOptions} />
           <ArrowNavigationPlugin viewOptions={viewOptions} />
+          <BrowserDragPlugin />
           {viewOptions?.markerMode === "hidden" && <BookAndChapterLinesPlugin />}
           <CharNodePlugin />
           {/* Before every plugin that handles a paste but InvisibleCharactersPlugin, a filter that

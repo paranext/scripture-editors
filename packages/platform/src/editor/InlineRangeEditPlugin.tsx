@@ -5,6 +5,7 @@ import {
   mergeRegister,
 } from "@lexical/utils";
 import {
+  $addUpdateTag,
   $getEditor,
   $getSelection,
   $isElementNode,
@@ -19,13 +20,14 @@ import {
   ElementNode,
   LexicalNode,
   PASTE_COMMAND,
+  PASTE_TAG,
   PasteCommandType,
   PointType,
   RangeSelection,
   SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   TextNode,
 } from "lexical";
-import { $isNoteNode, NBSP, NoteNode, ZWSP } from "shared";
+import { $isCharNode, $isNoteNode, NBSP, NoteNode, ZWSP } from "shared";
 import {
   $isPlainProse,
   $selectionContainsVerseMarker,
@@ -118,8 +120,9 @@ export function InlineRangeEditPlugin({
         editor.registerCommand(
           PASTE_COMMAND,
           (event) => {
-            if (isPlainTextPaste(event))
-              $replaceInlineRange("", structureProtectionMode, "caretForPaste");
+            if (!isPlainTextPaste(event)) return false;
+            if ($pasteOverWholeText(event, structureProtectionMode)) return true;
+            $replaceInlineRange("", structureProtectionMode, "caretForPaste");
             return false;
           },
           COMMAND_PRIORITY_LOW,
@@ -147,11 +150,33 @@ const COMPOSITION_PLACEHOLDERS = [ZWSP, NBSP];
  * Lexical prefers. It treats html identical to the plain text as plain text.
  */
 function isPlainTextPaste(event: PasteCommandType): boolean {
-  const data = "clipboardData" in event ? event.clipboardData : undefined;
+  const data = event && "clipboardData" in event ? event.clipboardData : undefined;
   if (!data || data.getData("application/x-lexical-editor")) return false;
   const text = data.getData("text/plain");
   const html = data.getData("text/html");
   return !!text && (!html || html === text);
+}
+
+/**
+ * Pastes one line of plain text over a range that covers the whole of one text, as typed text goes:
+ * into that text. Lexical's own insertion would put it at a caret in the emptied text, and a caret at
+ * the start of a span goes outside it, so the span would be lost. Returns whether it did.
+ *
+ * Mutating: call inside a command handler.
+ */
+function $pasteOverWholeText(
+  event: PasteCommandType,
+  structureProtectionMode: StructureProtectionMode,
+): boolean {
+  const text = event && "clipboardData" in event ? event.clipboardData?.getData("text/plain") : "";
+  const selection = $getSelection();
+  if (!text || /[\r\n\t]/.test(text) || !$isRangeSelection(selection)) return false;
+  const edges = $inlineRangeEdges(selection);
+  if (!edges || !edges[0].node.is(edges[1].node)) return false;
+  if (!$replaceInlineRange(text, structureProtectionMode)) return false;
+  event.preventDefault();
+  $addUpdateTag(PASTE_TAG);
+  return true;
 }
 
 /**
@@ -190,7 +215,7 @@ function $collapsedNoteOf(node: LexicalNode): NoteNode | undefined {
  * `point` as an edge text. A collapsed note shows only its caller, so a point Lexical resolved into
  * one — it moves a range's start at a text's end into the inline element after it, and its end
  * at a text's start into the one before — is put back at the text on that side of the note. An
- * element point is at the text beside it.
+ * element point is at the text beside it, or at the end of the last text in the span before it.
  */
 function $edgeText(point: PointType, side: "start" | "end"): Edge | undefined {
   const node = point.getNode();
@@ -205,12 +230,17 @@ function $edgeText(point: PointType, side: "start" | "end"): Edge | undefined {
   const before = node.getChildAtIndex(point.offset - 1);
   const after = node.getChildAtIndex(point.offset);
   if ($isTextNode(before)) return { node: before, offset: before.getTextContentSize() };
+  const last = $isCharNode(before) ? before.getLastDescendant() : undefined;
+  if ($isTextNode(last) && !$collapsedNoteOf(last))
+    return { node: last, offset: last.getTextContentSize() };
   if ($isTextNode(after)) return { node: after, offset: 0 };
   return undefined;
 }
 
 /** The selection's two edge texts, in document order, when it is a range over more than one text
- * of one paragraph; `undefined` for any other selection. */
+ * of one paragraph, or over the whole of one text; `undefined` for any other selection. Lexical
+ * removes a text a range covers whole before it inserts the replacement, which removes a span or
+ * note the text was the content of, so typing over a styled word would lose its style. */
 function $inlineRangeEdges(selection: RangeSelection): [start: Edge, end: Edge] | undefined {
   if (selection.isCollapsed()) return undefined;
   const [startPoint, endPoint] = selection.isBackward()
@@ -218,7 +248,13 @@ function $inlineRangeEdges(selection: RangeSelection): [start: Edge, end: Edge] 
     : [selection.anchor, selection.focus];
   const start = $edgeText(startPoint, "start");
   const end = $edgeText(endPoint, "end");
-  if (!start || !end || start.node.is(end.node)) return undefined;
+  if (!start || !end) return undefined;
+  if (start.node.is(end.node)) {
+    const isWhole = start.offset === 0 && end.offset === end.node.getTextContentSize();
+    return isWhole && end.offset > 0 && start.node.getMode() === "normal"
+      ? [start, end]
+      : undefined;
+  }
   if (start.node.getMode() !== "normal" || end.node.getMode() !== "normal") return undefined;
   if (!start.node.isBefore(end.node)) return undefined;
   const block = $getNearestBlockElementAncestorOrThrow(start.node);
@@ -272,6 +308,12 @@ function $replaceInlineRange(
     end.offset === end.node.getTextContentSize()
   )
     return false;
+  if (start.node.is(end.node)) {
+    const node = start.node.spliceText(0, end.offset, text);
+    if (purpose === "compositionPlaceholder") node.select(0, text.length);
+    else node.select(text.length, text.length);
+    return true;
+  }
   const emptied = new Set<ElementNode | null>([start.node.getParent(), end.node.getParent()]);
   // The leaves wholly inside the range; an element whose content all is goes with its content.
   const inside = start.node

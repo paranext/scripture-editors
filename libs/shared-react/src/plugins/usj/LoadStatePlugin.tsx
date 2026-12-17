@@ -138,6 +138,12 @@ export function LoadStatePlugin<TLogger extends LoggerBasic>({
       }
 
       editorState = editor.parseEditorState(serializedEditorState);
+      // Setting a state Lexical parsed runs every node transform over it. Ours judge an edit against
+      // the document before it, and on a load that is another document: an author's leading no-break
+      // space would be taken for an empty span's placeholder and dropped. So the document loads as
+      // the adaptor built it. Lexical has no public switch for this (`clone()` keeps the flag on
+      // purpose); the testUSFM corpus round trips fail if the private flag ever stops working.
+      editorState._parsed = false;
     } catch (error) {
       logger?.error(`LoadStatePlugin: error parsing editor state. ${error}`);
       settle();
@@ -163,13 +169,17 @@ export function LoadStatePlugin<TLogger extends LoggerBasic>({
         // Same reason the platform `Editor`'s content-mutating ref methods use it.
         editor.update(
           () => {
-            if (!editorHasFocus) $addUpdateTag(SKIP_DOM_SELECTION_TAG);
             editor.setEditorState(editorState);
+            // Tagged after the state is set: setting it first commits the update already open, and
+            // that commit takes any tags added before it. Without them the host would hear of the
+            // load as the user's edit.
+            $addUpdateTag(EXTERNAL_USJ_MUTATION_TAG);
+            if (!editorHasFocus) $addUpdateTag(SKIP_DOM_SELECTION_TAG);
             editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
             // No undo can restore a span of the replaced document, so its split record goes too.
             clearSplitOrigins(editor);
           },
-          { tag: EXTERNAL_USJ_MUTATION_TAG, discrete: true },
+          { discrete: true },
         );
       } catch (error) {
         logger?.error(`LoadStatePlugin: error setting editor state. ${error}`);

@@ -70,6 +70,25 @@ import {
 import { ParaMarkerSelectionPlugin } from "./ParaMarkerSelectionPlugin";
 import { $createBookLine, baseTestEnvironment, pressKey } from "./react-test.utils";
 
+// jsdom implements no layout: Lexical reads a Range rect when it writes the DOM selection.
+if (typeof Range.prototype.getBoundingClientRect !== "function") {
+  Range.prototype.getBoundingClientRect = function getBoundingClientRect(): DOMRect {
+    return {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      toJSON() {
+        return this;
+      },
+    };
+  };
+}
+
 const nodes = [
   BookNode,
   ParaNode,

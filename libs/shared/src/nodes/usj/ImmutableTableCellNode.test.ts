@@ -132,7 +132,7 @@ describe("ImmutableTableCellNode", () => {
     // Second update mutates the node to trigger updateDOM — must be separate from the first.
     editor.update(
       () => {
-        const node = $getNodeByKey<ImmutableTableCellNode>(nodeKey);
+        const node = $getNodeByKey(nodeKey) as ImmutableTableCellNode | null;
         if (!node) throw new Error("Expected ImmutableTableCellNode to exist");
         node.setAlign("end");
       },

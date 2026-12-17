@@ -476,7 +476,7 @@ describe("structure protection refuses a delete it does not allow", () => {
   it("a forward line or word delete (macOS ⌃K, Alt+Delete) at the end of the `\\id` line", async () => {
     const mounted = await mountLocked();
     await update(mounted.lexical, () => {
-      $getRoot().getFirstChildOrThrow<BookNode>().selectEnd();
+      ($getRoot().getFirstChildOrThrow() as BookNode).selectEnd();
     });
     const before = mounted.ref.current?.getUsj();
 
@@ -798,19 +798,21 @@ describe("structure protection keeps the marker when a line's text is edited", (
     const glyphBefore = glyphKeyOf(lexical, "q2");
     expect(glyphBefore).toBeDefined();
 
-    // Lexical's own delete extends by one character from wherever the caret now is — past the
-    // glyph, so over the text's "n".
-    await withExtensionLandingAt(
-      lexical,
-      ["extend", false, "character"],
-      (selection) => {
-        const text = $paraOf("q2").getLastChild();
-        if (!$isTextNode(text)) throw new Error("no line text");
-        expect(selection.anchor.key).toBe(text.getKey());
-        selection.focus.set(text.getKey(), selection.anchor.offset + 1, "text");
-      },
-      () => pressKeyThroughDom(lexical, "Delete"),
-    );
+    // Lexical's own delete measures one character on from wherever the caret now is: past the
+    // glyph, so over the text's "n". It asks the browser's `Selection.modify`, which jsdom lacks.
+    const measuredFrom: (string | undefined)[] = [];
+    const modify = Object.getOwnPropertyDescriptor(Selection.prototype, "modify");
+    Selection.prototype.modify = function () {
+      measuredFrom.push(this.focusNode?.textContent ?? undefined);
+      this.collapse(this.focusNode, this.focusOffset + 1);
+    };
+    try {
+      await pressKeyThroughDom(lexical, "Delete");
+    } finally {
+      if (modify) Object.defineProperty(Selection.prototype, "modify", modify);
+      else Reflect.deleteProperty(Selection.prototype, "modify");
+    }
+    expect(measuredFrom).toEqual([POETRY_TEXT]);
 
     expect(savedParaMarkers(ref)).toEqual(ALL_MARKERS);
     expect(savedContentOf(ref, "q2")).toEqual([POETRY_TEXT.slice(1)]);

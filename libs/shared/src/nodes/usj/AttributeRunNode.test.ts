@@ -381,7 +381,7 @@ describe("AttributeRunNode", () => {
 
       editor.update(
         () => {
-          const para = $getRoot().getFirstChildOrThrow<ElementNode>();
+          const para = $getRoot().getFirstChildOrThrow() as ElementNode;
           const [precedingText, , openingGlyph] = para.getChildren();
           (openingGlyph as TextNode).select(0, 0);
 
@@ -403,9 +403,9 @@ describe("AttributeRunNode", () => {
 
       editor.update(
         () => {
-          const para = $getRoot().getFirstChildOrThrow<ElementNode>();
+          const para = $getRoot().getFirstChildOrThrow() as ElementNode;
           const wrapper = para.getChildren()[2] as AttributeRunNode;
-          const openingGlyph = wrapper.getFirstChildOrThrow<TextNode>();
+          const openingGlyph = wrapper.getFirstChildOrThrow() as TextNode;
           openingGlyph.select(0, 0);
 
           const selection = $getSelection();

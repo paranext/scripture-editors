@@ -3880,8 +3880,13 @@ const CHAPTER_ATTRIBUTE_CHAR_MARKERS: ReadonlySet<string> = new Set(["ca", "cp"]
 const CHAPTER_ATTRIBUTE_PARA_MARKER = "cp";
 
 /**
- * Whether `node` is an IMPLIED paragraph whose content re-tokenizes to ONLY chapter-attribute
- * (`\ca`/`\cp`) material — the settle-artifact shape a typed literal takes right after a
+ * Whether `node` is an IMPLIED paragraph of only chapter-attribute (`\ca`/`\cp`) material.
+ *
+ * One shape is the first-class `\ca`/`\cp` spans themselves: they are inline, so the root holds
+ * them in an implied paragraph. They belong to the chapter whatever their glyphs spell, since an
+ * edit to a glyph (`x\ca`, `\cax`) settles only through the chapter.
+ *
+ * The other is an implied paragraph whose content re-tokenizes to only that material — the settle-artifact shape a typed literal takes right after a
  * chapter: `$rebuildChapter`'s tokenized output strands non-chapter residue as a root-level
  * STRING, which the adaptor wraps in an `ImpliedParaNode`. That wrapper carries NO paragraph
  * marker byte (the file has no `\p` there), so its bytes and the chapter's legitimately
@@ -3912,6 +3917,14 @@ const CHAPTER_ATTRIBUTE_PARA_MARKER = "cp";
  */
 function $isChapterAttributeImpliedPara(node: LexicalNode): node is ImpliedParaNode {
   if (!$isImpliedParaNode(node)) return false;
+  const children = node.getChildren();
+  if (
+    children.length > 0 &&
+    children.every(
+      (child) => $isCharNode(child) && CHAPTER_ATTRIBUTE_CHAR_MARKERS.has(child.getMarker()),
+    )
+  )
+    return true;
   const out: FragmentAccumulator = { text: "", spans: [], sentinels: [] };
   // View-independent classification probe: NBSP mapping cannot change whether the text
   // tokenizes as a chapter-attribute literal, so no view options are threaded here.
@@ -3942,7 +3955,7 @@ function $isChapterAttributeImpliedPara(node: LexicalNode): node is ImpliedParaN
 
 /**
  * The chapter settle REGION beyond `chapter`'s own children: the contiguous run of first-class
- * `\ca`/`\cp` char spans sitting at document root directly after it, plus — closing the run — a
+ * `\ca`/`\cp` char spans directly after it at document root, plus — closing the run — a
  * real `\cp` PARAGRAPH. Their bytes re-tokenize together with the chapter's (`\c 1 \ca 3\ca*`
  * folds; the capture-pinned post-`\ca` whitespace skip applies), so a foldable span or paragraph
  * folds onto the chapter on settle instead of waiting for a reload, while an unfoldable one

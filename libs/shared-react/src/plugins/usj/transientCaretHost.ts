@@ -1,4 +1,5 @@
 import { $selectElementPoint } from "../../nodes/usj/note.utils";
+import { $hasUpdateChangedDocument } from "./selectionChange.utils";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { mergeRegister } from "@lexical/utils";
 import {
@@ -7,6 +8,7 @@ import {
   $getPreviousSelection,
   $getSelection,
   $getState,
+  $hasUpdateTag,
   $isRangeSelection,
   $isTextNode,
   $onUpdate,
@@ -121,6 +123,14 @@ function retainHostAttributeSync(editor: LexicalEditor): () => void {
 }
 
 /**
+ * On an update that takes a host away and leaves the caret at its boundary: no guard puts a host
+ * back there. Lexical reports a selection change before it commits, so a guard would otherwise
+ * re-host the caret in that same commit. A blur would leave the host it removes, and a line delete
+ * sent once its boundary is clear would find a host again, forever.
+ */
+const LEAVE_UNHOSTED_TAG = "caret-host-removed";
+
+/**
  * The key of the text node a collapsed caret rests in, or `undefined`. Any range — even one inside
  * a host's own placeholder — has left the host: a selected placeholder would otherwise be copied,
  * or quoted by a footnote inserted over it, as content.
@@ -159,6 +169,7 @@ export function $deleteFromCaretHost(
   if (command === DELETE_LINE_COMMAND) {
     $addUpdateTag(CURSOR_CHANGE_TAG);
     $addUpdateTag(HISTORY_MERGE_TAG);
+    $addUpdateTag(LEAVE_UNHOSTED_TAG);
     $onUpdate(() => editor.dispatchCommand(command, isBackward));
   } else {
     editor.dispatchCommand(command, isBackward);
@@ -321,10 +332,47 @@ export function useTransientCaretHost($caretHostAnchor: CaretHostAnchor): CaretH
   }, []);
 
   useEffect(() => {
+    // A re-host queued for after a commit or a focus must not run once this effect is torn down.
+    let disposed = false;
+    /** Whether the caret rests where it needs a host and has none. Read-only. */
+    const $needsHost = (): boolean => {
+      if (!$caretHostAnchor()) return false;
+      const restingKey = $restingKey();
+      return !restingKey || !$isCursorPlaceholderOnlyText($getNodeByKey(restingKey));
+    };
+
     // SELECTION_CHANGE runs inside the update that applies the new selection, so the repair reads
     // that pending selection directly. It converges: after the repair the caret sits in a host
     // past the anchor, so the next SELECTION_CHANGE finds nothing to repair and no stale host.
     const $syncCaretHost = (): void => {
+      if ($hasUpdateTag(LEAVE_UNHOSTED_TAG)) return;
+      // In an update that edits the document the repair waits for an update of its own, since its
+      // tags would hide the edit. An update tagged already holds only caret-host changes, such as
+      // the host another guard has just removed.
+      if (!$hasUpdateTag(CURSOR_CHANGE_TAG) && $hasUpdateChangedDocument()) {
+        // One that leaves the DOM selection alone is made in an editor without focus, which shows no
+        // caret; focus hosts it on the way back in.
+        if ($hasUpdateTag(SKIP_DOM_SELECTION_TAG)) return;
+        // The host the caret was in before this edit is tracked now, since by then the edit's own
+        // selection is the previous one.
+        const previous = $getPreviousSelection();
+        if (
+          !hostKeyRef.current &&
+          $isRangeSelection(previous) &&
+          $isCaretHost($getNodeByKey(previous.anchor.key))
+        )
+          hostKeyRef.current = previous.anchor.key;
+        $onUpdate(() => {
+          if (disposed) return;
+          // An update that repairs nothing would still re-read its selection from the DOM.
+          const needsSync = editor.getEditorState().read(() => {
+            const trackedKey = hostKeyRef.current;
+            return $needsHost() || (!!trackedKey && trackedKey !== $restingKey());
+          });
+          if (needsSync) editor.update($syncCaretHost);
+        });
+        return;
+      }
       $repairCaret($caretHostAnchor());
     };
 
@@ -344,8 +392,6 @@ export function useTransientCaretHost($caretHostAnchor: CaretHostAnchor): CaretH
       $removeHostPlaceholder(node);
     };
 
-    // A focus's queued re-host must not run once this effect is torn down.
-    let disposed = false;
     const unregister = mergeRegister(
       editor.registerCommand(
         SELECTION_CHANGE_COMMAND,
@@ -383,6 +429,7 @@ export function useTransientCaretHost($caretHostAnchor: CaretHostAnchor): CaretH
           if (isInHost) $selectElementPoint(parent, boundary, { announce: false });
           $addUpdateTag(CURSOR_CHANGE_TAG);
           $addUpdateTag(HISTORY_MERGE_TAG);
+          $addUpdateTag(LEAVE_UNHOSTED_TAG);
           $addUpdateTag(SKIP_DOM_SELECTION_TAG);
           return false;
         },
@@ -399,12 +446,7 @@ export function useTransientCaretHost($caretHostAnchor: CaretHostAnchor): CaretH
         () => {
           queueMicrotask(() => {
             if (disposed) return;
-            const needsHost = editor.read(() => {
-              if (!$caretHostAnchor()) return false;
-              const restingKey = $restingKey();
-              return !restingKey || !$isCursorPlaceholderOnlyText($getNodeByKey(restingKey));
-            });
-            if (needsHost) editor.update($syncCaretHost);
+            if (editor.read($needsHost)) editor.update($syncCaretHost);
           });
           return false;
         },

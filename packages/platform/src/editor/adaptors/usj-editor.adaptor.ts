@@ -65,6 +65,7 @@ import {
   isSomeSerializedChapterNode,
   LoggerBasic,
   MARKER_TRAILING_SPACE_TEXT_TYPE,
+  noOpsLineState,
   MarkerNode,
   MarkerSyntax,
   MILESTONE_VERSION,
@@ -147,6 +148,7 @@ import {
   hasStandardViewWhitespace,
   isBlockVerseLayout,
   isCollapsedNoteMode,
+  isSomeSerializedVerseNode,
   showParaMarkerPrefix,
 } from "shared-react";
 import {
@@ -551,8 +553,12 @@ function createChar(
   });
 }
 
-function createImpliedPara(children: SerializedLexicalNode[]): SerializedImpliedParaNode {
+function createImpliedPara(
+  children: SerializedLexicalNode[],
+  hasNoOpsLine = false,
+): SerializedImpliedParaNode {
   return {
+    ...(hasNoOpsLine ? { $: { [noOpsLineState.key]: true } } : {}),
     type: ImpliedParaNode.getType(),
     children,
     direction: null,
@@ -1287,12 +1293,24 @@ function insertImpliedParas(nodes: SerializedLexicalNode[]): SerializedLexicalNo
       inlineRun.push(node);
       continue;
     }
-    if (inlineRun.length > 0) children.push(createImpliedPara(inlineRun));
+    if (inlineRun.length > 0) children.push(createImpliedInlineRun(inlineRun));
     inlineRun = [];
     children.push(node);
   }
-  if (inlineRun.length > 0) children.push(createImpliedPara(inlineRun));
+  if (inlineRun.length > 0) children.push(createImpliedInlineRun(inlineRun));
   return children;
+}
+
+/**
+ * The implied paragraph around a run of inline root children. A run with no text and no verse,
+ * which the root held bare before Lexical required a paragraph, is marked to stay out of the collab
+ * ops ({@link noOpsLineState}).
+ */
+function createImpliedInlineRun(run: SerializedLexicalNode[]): SerializedImpliedParaNode {
+  const hasLine = run.some(
+    (node) => ("text" in node && "mode" in node) || isSomeSerializedVerseNode(node),
+  );
+  return createImpliedPara(run, !hasLine);
 }
 
 /**

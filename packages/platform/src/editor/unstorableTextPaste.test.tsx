@@ -777,7 +777,7 @@ describe.each<StructureProtectionMode>(["off", "guarded", "protected"])(
         await act(async () =>
           source.lexical.update(
             () => {
-              const para = $getRoot().getFirstChildOrThrow<ElementNode>();
+              const para = $getRoot().getFirstChildOrThrow() as ElementNode;
               para.select(0, para.getChildrenSize());
             },
             { discrete: true },

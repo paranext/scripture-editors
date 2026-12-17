@@ -964,7 +964,7 @@ describe("$getNodeFromLocation for bytes the view does not display", () => {
 
 /** The live node an environment's setup callback created, by the key it recorded. */
 function $requireNode<T extends LexicalNode>(key: string): T {
-  const node = $getNodeByKey<T>(key);
+  const node = $getNodeByKey(key) as T | null;
   if (!node) throw new Error(`no node with key ${key}`);
   return node;
 }

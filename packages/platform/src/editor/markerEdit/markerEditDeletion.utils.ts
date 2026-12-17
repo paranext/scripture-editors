@@ -11,17 +11,20 @@ import {
   $settleScopeForNode,
   $settleScopeNodesInOrder,
 } from "./tier2Rebuild.utils";
-import { MarkerEditContext } from "./markerEditTier1.utils";
+import { $noteOfCallerText, MarkerEditContext } from "./markerEditTier1.utils";
 import { isParaKindMarker } from "./markerKind.utils";
 import { ENGINE_MARKER_NAME_BYTES } from "./markerName.pattern";
 import { $dfs } from "@lexical/utils";
 import {
   $addUpdateTag,
   $createTextNode,
+  $getEditor,
+  $getRoot,
   $getSelection,
   $getState,
   $isElementNode,
   $isRangeSelection,
+  $isRootNode,
   $isTextNode,
   $setState,
   LexicalNode,
@@ -33,6 +36,8 @@ import {
   $createMarkerNode,
   $getNbspDisplaySpelling,
   $createMarkerTrailingSeparator,
+  $createParaNode,
+  $isAttributeRunNode,
   $isCharNode,
   $isMarkerNode,
   $isMarkerTrailingSeparator,
@@ -46,6 +51,7 @@ import {
   CharNode,
   defaultMarkerAttribute,
   getEditableCallerText,
+  ImpliedParaNode,
   MARKER_TRAILING_SPACE_TEXT_TYPE,
   MarkerNode,
   NBSP,
@@ -55,6 +61,8 @@ import {
   ParaNode,
   textTypeState,
   $lastPiece,
+  $isVerseNode,
+  $pieceHead,
   $logicalChildren,
   $logicalNextSibling,
   $logicalText,
@@ -334,7 +342,8 @@ export function $armCollapsedParaDeletion(context: MarkerEditContext): void {
  * The glyph-free ranges the stock replacement cannot take are those an annotation mark holds an
  * end of (`$removeRangeHeldByMarks`): one whose ends sit in different parents only because of a
  * mark climbs out of the span and pulls the paragraph's text after it in, and one starting at a
- * mark's edge types past the node before the mark; so those are removed here too.
+ * mark's edge types past the node before the mark; so those are removed here too, as is a range
+ * inside an attribute's text ({@link $removeRangeInsideDisplayText}).
  *
  * Mutating (arms context state and removes the selected text): call from a
  * CONTROLLED_TEXT_INSERTION_COMMAND handler registered above the default insertion and below
@@ -344,11 +353,118 @@ export function $prepareReplaceSelection(context: MarkerEditContext): void {
   const selection = $getSelection();
   if (!$isRangeSelection(selection) || selection.isCollapsed()) return;
   if (!selection.getNodes().some((node) => $isMarkerNode(node))) {
+    $removeRangeInsideDisplayText(selection);
     $removeRangeHeldByMarks(selection, true);
     return;
   }
   $armWholeParaDeletion(context);
   $removeGlyphRangeTypedOver(selection);
+}
+
+/**
+ * Removes `selection`'s range before pasted text replaces it, when Lexical's own replacement would
+ * put the text elsewhere than where the same bytes typed at the range's start go: a range
+ * starting inside a marker glyph, or anywhere in one of a run's glyphs such as a milestone's
+ * ({@link $removeGlyphRangeTypedOver}), one inside other display text
+ * ({@link $removeRangeInsideDisplayText}), and one an annotation mark holds an end of
+ * (`$removeRangeHeldByMarks`). Any other range is left for the paste to replace, with any glyph it
+ * only runs into.
+ *
+ * Mutating: call inside `editor.update()`, before the insertion that replaces the range.
+ */
+export function $removeRangePastedOver(selection: RangeSelection): void {
+  if (selection.isCollapsed()) return;
+  $joinCarriersAtSelection();
+  const start = selection.isBackward() ? selection.focus : selection.anchor;
+  const glyph = start.getNode();
+  const isInsideGlyph = start.offset > 0 && start.offset < $logicalText(glyph).length;
+  if (($isMarkerNode(glyph) && isInsideGlyph) || $touchesAttributeRun(selection)) {
+    $removeGlyphRangeTypedOver(selection);
+    return;
+  }
+  $removeRangeInsideDisplayText(selection);
+  $removeRangeHeldByMarks(selection, true);
+}
+
+/**
+ * Replaces `selection`'s range with pasted prose when the range is inside one marker glyph, the
+ * whole glyph included: the text goes in the glyph, as text typed at a caret in it does. On its own
+ * it would read as a literal whose no-break spaces are part of the marker's name. Any other range is
+ * only readied for the insertion, as {@link $removeRangePastedOver} does.
+ *
+ * Mutating: call inside `editor.update()`, before the insertion that replaces the range.
+ *
+ * @returns Whether `text` was inserted here, leaving nothing for the insertion to do.
+ */
+export function $replaceRangeWithPastedProse(selection: RangeSelection, text: string): boolean {
+  if (selection.isCollapsed()) return false;
+  $joinCarriersAtSelection();
+  const { anchor, focus } = selection;
+  const glyph = anchor.getNode();
+  if (!$isMarkerNode(glyph) || !glyph.is(focus.getNode())) {
+    $removeRangePastedOver(selection);
+    return false;
+  }
+  const start = Math.min(anchor.offset, focus.offset);
+  glyph.spliceText(start, Math.abs(anchor.offset - focus.offset), text, true);
+  return true;
+}
+
+/**
+ * Removes a range that covers part of one attribute's text, note's caller or verse marker, before
+ * text replaces it. Lexical puts the text that replaces a range in a plain node of its own, so the
+ * value or marker would be cut around a piece read as ordinary content; text typed at a caret in it
+ * stays in its node. One an annotation cut into pieces is joined first, so it is edited as the
+ * uncut one is. A no-op for any other range, a node covered whole included: that one goes with its
+ * text. A range that leaves only a verse marker's separator is left to Lexical too: the verse is
+ * gone, and the space stays after the text typed in front of it.
+ *
+ * Mutating: call inside `editor.update()`, before the insertion that replaces the range and
+ * before {@link $removeRangeHeldByMarks}, which would remove a piece with its node.
+ */
+function $removeRangeInsideDisplayText(selection: RangeSelection): void {
+  const { anchor, focus } = selection;
+  if (anchor.type !== "text" || focus.type !== "text") return;
+  if (!$pieceHead(anchor.getNode()).is($pieceHead(focus.getNode()))) return;
+  $joinCarriersAtSelection();
+  const node = anchor.getNode();
+  const [start, end] = [anchor.offset, focus.offset].sort((a, b) => a - b);
+  const text = node.getTextContent();
+  const kept = text.slice(0, start) + text.slice(end);
+  if (start === end || kept === "") return;
+  if (
+    ($isVerseNode(node) && kept.trim() !== "") ||
+    !!$noteOfCallerText(node) ||
+    $getState(node, textTypeState) === "attribute"
+  )
+    selection.removeText();
+}
+
+/**
+ * Removes `selection`'s range, and the character span it ends in when that leaves the span empty.
+ * Lexical keeps such a span, and a paragraph split in the same update would carry it to the new
+ * paragraph, where its attributes are displayed again.
+ *
+ * Mutating: call inside `editor.update()`.
+ */
+export function $removeRangeWhole(selection: RangeSelection): void {
+  const end = (selection.isBackward() ? selection.anchor : selection.focus).getNode();
+  selection.removeText();
+  if ($isCharNode(end) && end.isAttached() && end.isEmpty()) end.remove();
+  // Text put in a run that has lost its glyphs would be dropped with the run.
+  const run = selection.anchor.getNode();
+  if ($isAttributeRunNode(run) && run.isEmpty()) {
+    run.selectPrevious();
+    run.remove();
+  }
+}
+
+/** Whether an end of `selection` is in a run of display text, such as a milestone's markers. */
+function $touchesAttributeRun({ anchor, focus }: RangeSelection): boolean {
+  return [anchor, focus].some((point) => {
+    const node = point.getNode();
+    return $isAttributeRunNode(node) || $isAttributeRunNode(node.getParent());
+  });
 }
 
 /**
@@ -362,7 +478,7 @@ export function $prepareReplaceSelection(context: MarkerEditContext): void {
  */
 export function $removeGlyphRangeTypedOver(selection: RangeSelection): void {
   $joinCarriersAtSelection();
-  selection.removeText();
+  $removeRangeWhole(selection);
   const { anchor } = selection;
   if (selection.isCollapsed() && anchor.type === "text" && anchor.offset === 0) {
     if ($isMarkerNode(anchor.getNode())) $addUpdateTag(CARET_IN_GLYPH_TAG);
@@ -521,6 +637,32 @@ export function $paraMarkerDeletionTransform(para: ParaNode, context: MarkerEdit
   // parking the caret at the content start would put every later keystroke in front of it.
   para.setMarker(PARA_MARKER_DEFAULT);
   $injectMarkerPrefix(para);
+}
+
+/**
+ * Puts a visible default paragraph in a document a deletion took every block of. Lexical deletes a
+ * selection of the whole document by removing its blocks and leaves one empty unmarked paragraph,
+ * where text typed next would be saved with no paragraph marker. An empty document that had no
+ * marked paragraph before this update is left as it is.
+ *
+ * Mutating: call inside `editor.update()` (registered by `MarkerEditPlugin` as the
+ * `ImpliedParaNode` transform, so it runs once the update's blocks have settled).
+ */
+export function $restoreDefaultParaTransform(
+  only: ImpliedParaNode,
+  context: MarkerEditContext,
+): void {
+  if (!showParaMarkerPrefix(context.viewOptions)) return;
+  if (!only.isEmpty() || !$isRootNode(only.getParent()) || $getRoot().getChildrenSize() !== 1)
+    return;
+  const hadPara = $getEditor()
+    .getEditorState()
+    .read(() => $getRoot().getChildren().some($isParaNode));
+  if (!hadPara) return;
+  const para = $createParaNode(PARA_MARKER_DEFAULT);
+  only.replace(para);
+  $setParaMarkerWithPrefix(para, PARA_MARKER_DEFAULT);
+  context.logger?.debug(`[MarkerEdit] whole-document delete: put back a \\p`);
 }
 
 /** The canonical `|…` attribute bytes for a span whose glyphs are being dropped (PT9 keeps these

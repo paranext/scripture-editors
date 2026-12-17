@@ -56,6 +56,7 @@ import {
   textTypeState,
   VerseNode,
 } from "shared";
+import { CharNodePlugin } from "shared-react";
 // Reaching inside only for tests.
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { baseTestEnvironment } from "../../../../../libs/shared-react/src/plugins/usj/react-test.utils";
@@ -1075,7 +1076,10 @@ describe("selection-delete at a settled char-span boundary", () => {
   async function renderQuoteWjEditor() {
     return baseTestEnvironment(
       serializedState(quoteWjUsj()),
-      <MarkerEditPlugin viewOptions={standardViewOptions} />,
+      <>
+        <CharNodePlugin />
+        <MarkerEditPlugin viewOptions={standardViewOptions} />
+      </>,
     );
   }
 

@@ -17,7 +17,6 @@ import {
   $createTextNode,
   $getRoot,
   $getState,
-  $hasUpdateTag,
   $isTextNode,
   LexicalEditor,
 } from "lexical";
@@ -125,20 +124,11 @@ describe("$syncDisplayRun (char) around an applied update", () => {
     const { editor, char } = buildSyncedChar();
     const pended = new Set<string>();
     const unregister = registerPendedDisplayOwners(editor, pended);
-    // An apply whose ops the tree already reflects commits only the caret, so Lexical keeps its
-    // tag on the editor for the next commit.
+    // An apply whose ops the tree already reflects commits only the caret.
     applyRemote(editor, () => $getRoot().selectEnd());
-    let isTagCarriedOver = false;
 
-    editor.update(
-      () => {
-        isTagCarriedOver = $hasUpdateTag(DELTA_CHANGE_TAG);
-        $deleteRunAndSync(char);
-      },
-      { discrete: true },
-    );
+    editor.update(() => $deleteRunAndSync(char), { discrete: true });
 
-    expect(isTagCarriedOver).toBe(true);
     editor.getEditorState().read(() => {
       expect(char.getChildren().at(-2)?.getTextContent()).toBe(`${NBSP}Lord`);
       expect(pended.has(char.getKey())).toBe(true);

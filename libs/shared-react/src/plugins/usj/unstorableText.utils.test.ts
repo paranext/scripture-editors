@@ -82,7 +82,7 @@ describe("$removeUnstorableTextFromNodes", () => {
       const removed = $removeUnstorableTextFromNodes([para]);
       return {
         removed,
-        text: para.getFirstChildOrThrow<TextNode>().getTextContent(),
+        text: (para.getFirstChildOrThrow() as TextNode).getTextContent(),
         unmatchedText: unmatched.getTextContent(),
       };
     });

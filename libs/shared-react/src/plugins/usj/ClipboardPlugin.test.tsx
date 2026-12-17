@@ -717,7 +717,7 @@ describe("ClipboardPlugin — text pasted inside a char span or note stays there
         });
 
         editor.getEditorState().read(() => {
-          const para = $getRoot().getFirstChildOrThrow<ParaNode>();
+          const para = $getRoot().getFirstChildOrThrow() as ParaNode;
           const texts = para.getAllTextNodes().map((node) => node.getTextContent());
           expect(texts).toEqual(["Before ", "LoXYrd", " after"]);
           expect(spanText.getLatest().getTextContent()).toBe("LoXYrd");

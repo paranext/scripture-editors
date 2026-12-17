@@ -2273,6 +2273,8 @@ export const editorStateWithUnknownItems = {
         ],
       },
       {
+        // Loading puts these root items, which hold no text, in an implied paragraph of no line in the ops.
+        $: { noOpsLine: true },
         type: "implied-para",
         direction: null,
         format: "",

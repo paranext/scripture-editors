@@ -82,6 +82,20 @@ function isScreenEndAtTextEnd(editor: LexicalEditor): (text: LexicalNode) => boo
   };
 }
 
+/**
+ * Calls `onRead` after Lexical has answered each `selectionchange` event of the document `editor`'s
+ * root is in.
+ *
+ * @returns A function that stops listening.
+ */
+function registerScreenRangeReader(editor: LexicalEditor, onRead: () => void): () => void {
+  // Lexical listens on the document from before it calls a root listener, so this runs after it.
+  return editor.registerRootListener((rootElement, prevRootElement) => {
+    prevRootElement?.ownerDocument.removeEventListener("selectionchange", onRead);
+    rootElement?.ownerDocument.addEventListener("selectionchange", onRead);
+  });
+}
+
 /** Put a caret Lexical read past a mark's end back at the mark's content end
  * (`$restoreCaretAtMarkEnd`), and a range's start Lexical read there from the screen
  * (`$restoreRangeStartAtMarkEnd`), and let the command carry on. */
@@ -163,7 +177,7 @@ function useAnnotations(editor: LexicalEditor, markNodeMap: Map<string, Set<Node
           editor.getEditorState().read(() => {
             // Keep track of mutated mark node keys so they can be removed later.
             for (const [key, mutation] of mutations) {
-              const node = $getNodeByKey<TypedMarkNode>(key);
+              const node = $getNodeByKey(key);
               let typedIDs: TypedIDs = {};
 
               if (mutation === "destroyed") {
@@ -261,6 +275,24 @@ function useAnnotations(editor: LexicalEditor, markNodeMap: Map<string, Set<Node
         },
         COMMAND_PRIORITY_CRITICAL,
       ),
+      // Lexical says nothing of a range it reads that equals the last one it announced, such as one
+      // code set and the screen then reports, so that one is resolved here, after Lexical's read.
+      registerScreenRangeReader(editor, () => {
+        if (markNodeMap.size === 0) return;
+        const isRange = editor.getEditorState().read(() => {
+          const selection = $getSelection();
+          return $isRangeSelection(selection) && !selection.isCollapsed();
+        });
+        if (!isRange) return;
+        editor.update(
+          () => {
+            const selection = $getSelection();
+            if ($isRangeSelection(selection))
+              $resolveRangeEndsThroughMarks(selection, isScreenEndAtTextEnd(editor));
+          },
+          { discrete: true },
+        );
+      }),
     );
   }, [editor, markNodeMap]);
 }

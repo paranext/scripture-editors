@@ -181,6 +181,24 @@ function $movePushedNameIntoGlyph(node: TextNode, span: CharNode): boolean {
 }
 
 /**
+ * Where the collapsed caret is in `node`'s text, or `undefined` when it is not there. A caret at the
+ * end of the text before `node`, with only an annotation mark's edge between the two, is at the
+ * start of `node`: they are one position, and the mark plugin picks which of the two holds it.
+ *
+ * Read-only: safe in any read or update.
+ */
+function $caretOffsetInText(node: TextNode): number | undefined {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return undefined;
+  const { anchor } = selection;
+  if (anchor.type !== "text") return undefined;
+  if (anchor.key === node.getKey()) return anchor.offset;
+  const caretNode = anchor.getNode();
+  const isAtEnd = anchor.offset === caretNode.getTextContentSize();
+  return isAtEnd && node.is($nextSiblingThroughMarks(caretNode)) ? 0 : undefined;
+}
+
+/**
  * The engine's plain-`TextNode` transform — the TRIGGER that decides what a text edit means for
  * the settle. Exactly one of: clear the node's pend (bytes at rest/canonical), record a pend for
  * caret-departure settling (a chapter's own glyph text, display-run values, attribute bytes,
@@ -335,13 +353,9 @@ export function $textNodeTier2Transform(node: TextNode, context: MarkerEditConte
   // been "just typed". Non-anchor nodes (paste normalization, programmatic edits, remote
   // deltas) keep the whole-text check; an unterminated run left before the caret still resolves
   // via Enter/blur/caret departure.
-  const selection = $getSelection();
-  const terminationText =
-    $isRangeSelection(selection) &&
-    selection.isCollapsed() &&
-    selection.anchor.key === node.getKey()
-      ? text.slice(0, selection.anchor.offset)
-      : text;
+  // A caret at the end of the annotation mark before this node is at the node's start.
+  const caretOffset = $caretOffsetInText(node);
+  const terminationText = caretOffset === undefined ? text : text.slice(0, caretOffset);
   if (TERMINATED_MARKER_IN_TEXT_REGEX.test(terminationText)) {
     // A milestone rebuild that EJECTS content waits for the settle. Every other terminated marker
     // takes effect where it stands, which is why the immediate arm exists — but ejection MOVES

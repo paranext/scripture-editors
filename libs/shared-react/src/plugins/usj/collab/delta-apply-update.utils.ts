@@ -7,6 +7,7 @@ import {
   $getApplyLength,
   $isEmbedContinuation,
   $isEmbedNode,
+  $isOTParaLikeNode,
   $isOTTextNode,
   DeltaOp,
   EmbedNode,
@@ -425,7 +426,7 @@ function $applyAttributes(
         $unwrapNode(currentNode);
       }
       nestedCharCount -= 1;
-    } else if ($isParaLikeNode(currentNode)) {
+    } else if ($isOTParaLikeNode(currentNode)) {
       // Process children first, then account for the block's own closing OT length.
       const children = currentNode.getChildren();
       for (const child of children) {
@@ -755,7 +756,7 @@ function $delete(targetIndex: number, otLength: number, logger: LoggerBasic | un
         // Deletion doesn't affect this embed, just advance past it
         currentIndex += 1;
       }
-    } else if ($isParaLikeNode(currentNode)) {
+    } else if ($isOTParaLikeNode(currentNode)) {
       // Process children first, then handle the symbolic close.
       const childrenBefore = currentNode.getChildren().slice(); // Save original children
 
@@ -772,7 +773,7 @@ function $delete(targetIndex: number, otLength: number, logger: LoggerBasic | un
       if (
         targetIndex <= currentIndex &&
         currentIndex < targetIndex + remainingToDelete &&
-        $isParaLikeNode(currentNode)
+        $isOTParaLikeNode(currentNode)
       ) {
         // Deleting the symbolic close of a block node
         remainingToDelete -= 1;
@@ -972,7 +973,7 @@ function $handleCharText(
         for (const child of children) {
           if (findParentCharNode(child)) return true;
         }
-        if ($isParaLikeNode(node)) {
+        if ($isOTParaLikeNode(node)) {
           currentIndex += 1;
         }
       }
@@ -1197,7 +1198,7 @@ function $insertRichText(
         insertionPointFound = true;
         return true;
       }
-    } else if ($isParaLikeNode(currentNode)) {
+    } else if ($isOTParaLikeNode(currentNode)) {
       const offsetAtParaStart = currentIndex;
       // Try inserting at the beginning of the block node
       if (!insertionPointFound && targetIndex === offsetAtParaStart) {
@@ -1398,7 +1399,7 @@ function $insertNodeAtCharacterOffset(
         // No OT length contribution for the CharNode itself
         if ($traverseAndInsertRecursive(child)) return true;
         // currentIndex is now after child's content and its own recursive calls
-      } else if ($isParaLikeNode(child)) {
+      } else if ($isOTParaLikeNode(child)) {
         const paraLikeChild = child;
         // currentIndex is currently at the START of paraLikeChild's content area (or its embed
         // point if empty)
@@ -1699,7 +1700,7 @@ function $handleNewline(
       currentIndex += textLength;
     } else if ($isEmbedNode(currentNode)) {
       currentIndex += 1;
-    } else if ($isParaLikeNode(currentNode)) {
+    } else if ($isOTParaLikeNode(currentNode)) {
       // First, process children to find current position
       const children = currentNode.getChildren();
       for (const child of children) {

@@ -7,6 +7,7 @@ import {
   $getNodeByKey,
   $getState,
   $isElementNode,
+  $isRootNode,
   $isTextNode,
   EditorState,
   ElementNode,
@@ -26,6 +27,7 @@ import {
   $isLoneNbspContent,
   $isMilestoneNode,
   $isNoteNode,
+  $isImpliedParaNode,
   $isParaLikeNode,
   $isParaNode,
   $isDisplayRunPiece,
@@ -42,6 +44,7 @@ import {
   MilestoneNode,
   NODE_ATTRIBUTE_PREFIX,
   NoteNode,
+  noOpsLineState,
   ParaLikeNode,
   SomeChapterNode,
   NBSP,
@@ -191,6 +194,28 @@ export function $getReplaceEmbedOps(
 }
 
 /**
+ * Whether `node` is an implied paragraph the ops leave out: one loading made around inline items at
+ * the root that hold no text and no verse ({@link noOpsLineState}). Its items stay on the line of the
+ * paragraph before them, as they did before Lexical put them in a paragraph. Another product reads
+ * and writes these ops, so the shape must not change.
+ *
+ * Read-only: call inside a read or an update.
+ */
+export function $isOpsTransparentPara(node: LexicalNode | null | undefined): boolean {
+  return (
+    $isImpliedParaNode(node) && $isRootNode(node.getParent()) && $getState(node, noOpsLineState)
+  );
+}
+
+/**
+ * Whether `node` ends a line in the ops: a book, a paragraph or an implied paragraph, other than one
+ * {@link $isOpsTransparentPara} leaves out.
+ */
+export function $isOTParaLikeNode(node: LexicalNode | null | undefined): node is ParaLikeNode {
+  return $isParaLikeNode(node) && !$isOpsTransparentPara(node);
+}
+
+/**
  * Calculate the OT (Operational Transform) position of a given node in the document.
  *
  * @remarks
@@ -267,7 +292,7 @@ export function $getOTPositionOfNode(
       if ($isEmbedNode(currentNode)) return currentIndex;
 
       // For para-like nodes, mark it and continue to find its closing position
-      if ($isParaLikeNode(currentNode)) {
+      if ($isOTParaLikeNode(currentNode)) {
         targetParaLikeNode = currentNode;
         // Continue processing to find where this para closes
       }
@@ -276,7 +301,7 @@ export function $getOTPositionOfNode(
     }
 
     // Track opening of para-like nodes after checking for target
-    if ($isParaLikeNode(currentNode)) {
+    if ($isOTParaLikeNode(currentNode)) {
       if (!openParaLikeNodes.includes(currentNode)) {
         openParaLikeNodes.push(currentNode);
       }
@@ -320,7 +345,7 @@ export function $getApplyLength(node: LexicalNode): number {
   const contentLength = node
     .getChildren()
     .reduce((total, child) => total + $getApplyLength(child), 0);
-  return $isParaLikeNode(node) ? contentLength + 1 : contentLength;
+  return $isOTParaLikeNode(node) ? contentLength + 1 : contentLength;
 }
 
 /**
@@ -404,7 +429,7 @@ export function $getNodeFromOTPosition(
     }
 
     // Track opening of para-like nodes
-    if ($isParaLikeNode(currentNode)) {
+    if ($isOTParaLikeNode(currentNode)) {
       if (!openParaLikeNodes.includes(currentNode)) {
         openParaLikeNodes.push(currentNode);
       }

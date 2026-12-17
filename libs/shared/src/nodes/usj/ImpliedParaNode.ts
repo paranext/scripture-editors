@@ -2,6 +2,7 @@
 
 import {
   $applyNodeReplacement,
+  createState,
   LexicalNode,
   ParagraphNode,
   RangeSelection,
@@ -12,6 +13,16 @@ import { PARA_MARKER_DEFAULT } from "./node-constants.js";
 import { $createParaNode, ParaNode } from "./ParaNode.js";
 
 export const IMPLIED_PARA_VERSION = 1;
+
+/**
+ * Set on an implied paragraph that loading made around a run of inline items at the root that holds
+ * no text and no verse. Lexical requires that paragraph, but the collab ops leave it out: the run
+ * stays on the line of the paragraph before it, as it did before Lexical required one. Another
+ * product reads and writes those ops, so their shape must not change.
+ */
+export const noOpsLineState = createState("noOpsLine", {
+  parse: (value) => value === true,
+});
 
 export type SerializedImpliedParaNode = SerializedParagraphNode;
 

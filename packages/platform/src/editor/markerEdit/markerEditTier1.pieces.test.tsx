@@ -308,9 +308,9 @@ describe("a carrier an annotation cuts into pieces", () => {
   });
 
   it("leaves a deleted caller waiting when the next key renames the cut opener before it", async () => {
-    // `\f \ft note\f*`: the empty caller is its two separators. Deleting the first leaves the
-    // caret at the caller's start, which is the opener's end, so the `x` typed next renames the
-    // opener (`\fx`), and the caller waits as deleted until the caret leaves the note.
+    // `\f \ft note\f*`: the empty caller is its two separators. With the first deleted and the caret
+    // at the opener's end, the `x` typed next renames the opener (`\fx`), and the caller waits as
+    // deleted until the caret leaves the note.
     const note: MarkerObject = {
       type: "note",
       marker: "f",
@@ -330,6 +330,11 @@ describe("a carrier an annotation cuts into pieces", () => {
         const caller = $noteEditableCallerNode($find($isNoteNode));
         if (!caller) throw new Error("no caller text");
         $setLogicalText(caller, $logicalText(caller).slice(1)).select(0, 0);
+      });
+      await inOneUpdate(mounted.lexical, () => {
+        const opener = $find($isNoteNode).getFirstChild();
+        if (!$isMarkerNode(opener)) throw new Error("no opener");
+        $lastPiece(opener).selectEnd();
       });
       await act(async () => {
         await drainNativeSelectionChange();

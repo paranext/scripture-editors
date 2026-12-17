@@ -646,8 +646,8 @@ function $serializedDocument(node: LexicalNode): string {
  */
 function $changedBlockKeys(): Set<NodeKey> | undefined {
   const editor = $getEditor();
-  const written: Set<NodeKey> | undefined = editor._cloneNotNeeded;
-  if (!(written instanceof Set) || written.size === 0) return undefined;
+  const written: Map<NodeKey, LexicalNode> | undefined = editor._cloneNotNeeded;
+  if (!(written instanceof Map) || written.size === 0) return undefined;
   const root = $getRoot();
   const blocks = new Set<NodeKey>();
   const $blockOf = (key: NodeKey): NodeKey | null | undefined => {
@@ -663,7 +663,7 @@ function $changedBlockKeys(): Set<NodeKey> | undefined {
         : null;
     });
   };
-  for (const key of written) {
+  for (const key of written.keys()) {
     const block = $blockOf(key);
     if (block === undefined) {
       // The root itself was written: its children changed unless the same blocks stand in order.

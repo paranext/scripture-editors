@@ -2964,6 +2964,23 @@ describe("paragraph gutter markers are arrow stops at a paragraph's edges", () =
     );
   }
 
+  it.each(["Home", "End"])("leaves %s to the browser", async (key) => {
+    let text!: TextNode;
+    const { editor } = await gutterEnvironment(() => {
+      text = $createTextNode("first");
+      $getRoot().append($createGutterParaNode("p", text, $createImmutableVerseNode("2")));
+    });
+    updateSelection(editor, text, 3);
+    const onKeyDown = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+    document.addEventListener("keydown", onKeyDown);
+
+    await pressKeyThroughDom(editor, key);
+
+    document.removeEventListener("keydown", onKeyDown);
+    expect(onKeyDown).toHaveReturnedWith(false);
+    editor.getEditorState().read(() => $expectSelectionToBe(text, 3));
+  });
+
   /** `\p first`, `\li2 \v 2 second`, `\q1 third`, with the caret placed by `place`. */
   async function selectionAfterPress(
     key: string,

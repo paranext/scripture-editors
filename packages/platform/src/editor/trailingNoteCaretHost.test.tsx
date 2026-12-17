@@ -48,7 +48,14 @@ import {
   TrailingNoteCaretGuardPlugin,
   ViewOptions,
 } from "shared-react";
-import { $isNoteNode, $isParaNode, CURSOR_PLACEHOLDER_CHAR, ParaNode } from "shared";
+import {
+  $isCaretHost,
+  $isNoteNode,
+  $isParaNode,
+  CURSOR_CHANGE_TAG,
+  CURSOR_PLACEHOLDER_CHAR,
+  ParaNode,
+} from "shared";
 // Reaching inside only for tests.
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { baseTestEnvironment } from "../../../../libs/shared-react/src/plugins/usj/react-test.utils";
@@ -158,6 +165,38 @@ async function restCaretPastNote(editor: LexicalEditor, para: ParaNode): Promise
 }
 
 describe("the caret host past a trailing note, with the production transforms mounted", () => {
+  it("hosts the caret an edit leaves past the note in an update of its own", async () => {
+    const { editor } = await mountLoaded();
+    const para = readNoteParagraph(editor);
+    const commits: { hasEdit: boolean; isCaretMove: boolean }[] = [];
+    const $text = () => para.getTextContent();
+    const textBefore = editor.getEditorState().read($text);
+    let previousText = textBefore;
+    const unregister = editor.registerUpdateListener(({ editorState, tags }) => {
+      const text = editorState.read($text).replaceAll(CURSOR_PLACEHOLDER_CHAR, "");
+      commits.push({ hasEdit: text !== previousText, isCaretMove: tags.has(CURSOR_CHANGE_TAG) });
+      previousText = text;
+    });
+
+    // The edit and the caret's move past the note are one update, as a delete of the text after a
+    // note makes them.
+    await act(async () => {
+      editor.update(() => {
+        const first = para.getAllTextNodes().find((node) => node.getTextContent() === "before ");
+        if (!first) throw new Error("fixture text not found");
+        first.setTextContent("after ");
+        para.select(para.getChildrenSize(), para.getChildrenSize());
+      });
+    });
+    unregister();
+
+    // A commit tagged as a caret move is hidden from the host application, so the edit has its own.
+    expect(commits.filter(({ hasEdit }) => hasEdit)).toEqual([
+      { hasEdit: true, isCaretMove: false },
+    ]);
+    expect(editor.getEditorState().read(() => $isCaretHost(para.getLastChild()))).toBe(true);
+  });
+
   it("hosts the caret without changing the document the transforms see", async () => {
     const { editor, viewOptions } = await mountLoaded();
     const para = readNoteParagraph(editor);

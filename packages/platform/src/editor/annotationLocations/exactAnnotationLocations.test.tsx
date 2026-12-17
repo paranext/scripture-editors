@@ -1933,6 +1933,54 @@ describe("removal is reported by what holds the annotation now", () => {
     ]);
   });
 
+  it("reports each mark a selection delete takes, and none of them again after an undo", async () => {
+    const onRemove = vi.fn<TypedMarkOnRemove>();
+    const mounted = await mountTypingLemma();
+    settleByBlurAndCommit(mounted);
+    await act(async () => {
+      mounted.ref.current?.setAnnotation(
+        { start: { jsonPath: contentPath([2, 0]), offset: 0 }, end: lemmaRange.end },
+        "test",
+        "L",
+        { onRemove },
+      );
+      await Promise.resolve();
+    });
+    const $marks = () => $markTexts(TEST_MARK_TYPE, "L");
+    expect(mounted.lexical.getEditorState().read($marks)).toEqual(["In the ", "grace"]);
+    expect(displayAnnotated(mounted.lexical)).toEqual({ L: ["\\w", "|grace"] });
+
+    await userDeletesWord(mounted);
+
+    // The selection removes the `grace` mark, which reports itself; the `\w` and `|grace`
+    // carriers add nothing while the `In the ` mark holds the annotation. Its space now runs into
+    // the ` of God` after it, and a run of two shows as NBSPs, as in the text with no mark.
+    expect(displayAnnotated(mounted.lexical)).toEqual({});
+    expect(mounted.lexical.getEditorState().read($marks)).toEqual([`In the${NBSP}`]);
+    const deleteRest = () =>
+      act(async () => {
+        mounted.lexical.update(() => {
+          const text = $textContaining("In the");
+          text.select(0, text.getTextContentSize()).removeText();
+        });
+        await Promise.resolve();
+      });
+    await deleteRest();
+
+    const reports = [
+      [TEST_MARK_TYPE, "L", "destroyed", "grace"],
+      [TEST_MARK_TYPE, "L", "destroyed", `In the${NBSP}`],
+    ];
+    expect(mounted.lexical.getEditorState().read($marks)).toEqual([]);
+    expect(onRemove.mock.calls).toEqual(reports);
+
+    await act(async () => mounted.lexical.dispatchCommand(UNDO_COMMAND, undefined));
+    expect(mounted.lexical.getEditorState().read($marks)).not.toEqual([]);
+    await deleteRest();
+
+    expect(onRemove.mock.calls).toEqual(reports);
+  });
+
   it("reports nothing for content marks a settle of their paragraph rebuilds", async () => {
     const onRemove = vi.fn<TypedMarkOnRemove>();
     const body = "alpha bravo charlie";

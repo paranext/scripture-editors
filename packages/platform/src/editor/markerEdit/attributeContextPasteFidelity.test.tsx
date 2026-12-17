@@ -884,6 +884,9 @@ describe("mixed selection: the pasted bytes are BODY content, not attribute-valu
     const typed = await testEnvironmentWithCharSync($inlineCharFixture);
     await act(async () => typed.editor.update($selectValueInterior));
     await typeCharByChar(typed.editor, "\\c 5");
+    typed.editor.getEditorState().read(() => {
+      expect($charAttributeRun($firstChar()).getTextContent()).toBe('|who="\\c 5"');
+    });
     await departAndSettle(typed.editor, () => $bodyTextNode().select(0, 0));
 
     expect(usjOf(pasted.editor).content).toEqual([

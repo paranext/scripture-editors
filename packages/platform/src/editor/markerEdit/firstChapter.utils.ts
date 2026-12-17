@@ -35,6 +35,7 @@ import {
   LexicalNode,
 } from "lexical";
 import {
+  $pieceHead,
   $findFirstAncestorNoteNode,
   $isBookNode,
   $isCaretHost,
@@ -303,7 +304,9 @@ export function $insertFirstChapter({
   if (blankText) {
     $removeBlankText(blankText, viewOptions);
     const verseStart = verseNodes.find((node) => $isSomeVerseNode(node) || $isLineBreakNode(node));
-    for (const node of blankText.getChildren()) verseStart?.insertBefore(node);
+    if (verseStart)
+      // eslint-disable-next-line scripture-editors/no-raw-carrier-accessors -- the first piece: the text goes before all of it
+      for (const node of blankText.getChildren()) $pieceHead(verseStart).insertBefore(node);
     blankText.remove();
   }
 

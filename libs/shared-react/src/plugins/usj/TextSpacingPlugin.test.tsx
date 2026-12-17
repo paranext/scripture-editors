@@ -489,14 +489,19 @@ describe("TextSpacingPlugin", () => {
     let unknownNode: UnknownNode;
     let innerTextNode: TextNode;
     const { editor } = await testEnvironment(() => {
-      innerTextNode = $createTextNode("abc");
+      // The adaptor loads an opaque construct's content as tokens.
+      innerTextNode = $createTextNode("abc").setMode("token");
       unknownNode = $createUnknownNode("tag", "content").append(innerTextNode);
       $getRoot().append($createParaNode().append(unknownNode, $createImmutableVerseNode("1")));
     });
 
-    // Select within the inner text node and type. `innerTextNode` defined by the test environment.
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    await createTextAtSelection(editor, "d", innerTextNode!, 1); // Select after 'a'
+    await act(async () => {
+      editor.update(() => {
+        const typed = $createTextNode("d");
+        innerTextNode.insertAfter(typed);
+        typed.select(1, 1);
+      });
+    });
 
     editor.getEditorState().read(() => {
       const para = $getRoot().getFirstChild();

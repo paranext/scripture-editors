@@ -95,7 +95,7 @@ function $paraShape(): string[] {
       shape[shape.length - 1] = `${shape.at(-1)}${text}`;
     else shape.push(`${kind}:${text}`);
   };
-  $getRoot().getFirstChildOrThrow<ElementNode>().getChildren().forEach(visit);
+  ($getRoot().getFirstChildOrThrow() as ElementNode).getChildren().forEach(visit);
   return shape;
 }
 

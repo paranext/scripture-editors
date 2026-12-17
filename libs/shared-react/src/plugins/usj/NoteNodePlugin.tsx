@@ -200,6 +200,12 @@ function useNoteNode(
  */
 function $noteNodeTransform(node: NoteNode, viewOptions: ViewOptions | undefined): void {
   const nodeChildren = node.getChildren();
+  // A note with no glyphs left was deleted whole. Lexical keeps it when the deleted range ended at
+  // the note, since it puts a range's end at the start of the text after the note inside the note.
+  if (nodeChildren.length === 0 && viewOptions?.markerMode === "editable") {
+    node.remove();
+    return;
+  }
   const hasNoteCaller = nodeChildren.some((child) => $isImmutableNoteCallerNode(child));
   if (!hasNoteCaller && viewOptions?.markerMode !== "editable" && node.getCaller() !== "") {
     // A removed note has no place to move its stray first child to.
@@ -332,7 +338,7 @@ function generateNoteCallersOnDestroy(
     if (mutation !== "destroyed") continue;
 
     const nodeWasGenerated = prevEditorState.read(() => {
-      const node = $getNodeByKey<ImmutableNoteCallerNode>(nodeKey);
+      const node = $getNodeByKey(nodeKey);
       const parent = node?.getParent();
       return (
         $isImmutableNoteCallerNode(node) &&
@@ -370,8 +376,8 @@ function $handleCursorNextToNoteNode(
   if (expandedNoteKeyRef.current) {
     const noteAncestor = $findMatchingParent(node, (n) => $isNoteNode(n));
     if (!noteAncestor) {
-      const note = $getNodeByKey<NoteNode>(expandedNoteKeyRef.current);
-      if (note && !note.getIsCollapsed()) {
+      const note = $getNodeByKey(expandedNoteKeyRef.current);
+      if ($isNoteNode(note) && !note.getIsCollapsed()) {
         logger?.debug("Cursor moved away from NoteNode, collapsing it");
         $toggleNoteCollapseWithFallback(editor, expandedNoteKeyRef.current, logger);
       }
@@ -452,17 +458,18 @@ function $toggleNoteCollapseWithFallback(
   noteKey: string,
   logger: LoggerBasic | undefined,
 ) {
-  const noteNode = $getNodeByKey<NoteNode>(noteKey);
+  const noteNode = $getNodeByKey(noteKey);
+  if (!$isNoteNode(noteNode)) return;
   try {
     // Try immediate update first (works in most cases)
-    noteNode?.toggleIsCollapsed();
+    noteNode.toggleIsCollapsed();
   } catch (error) {
     // If we get a read-only error, defer the update
     if (error instanceof Error && error.message.includes("read only")) {
       logger?.warn("Fallback triggered after stabilization - edge case");
       setTimeout(() => {
         editor.update(() => {
-          noteNode?.toggleIsCollapsed();
+          noteNode.toggleIsCollapsed();
         });
       }, 0);
     } else {

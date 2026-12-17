@@ -101,8 +101,8 @@ describe("reading through annotation marks", () => {
     });
 
     editor.getEditorState().read(() => {
-      const para = $getRoot().getFirstChildOrThrow<ElementNode>();
-      const [, empty, mark] = para.getChildren<ElementNode>();
+      const para = $getRoot().getFirstChildOrThrow() as ElementNode;
+      const [, empty, mark] = para.getChildren() as ElementNode[];
       // An empty mark holds nothing to stop at.
       expect(name($nodeAfterBoundaryThroughMarks(para, 1))).toBe("y");
       expect(name($nodeBeforeBoundaryThroughMarks(para, 2))).toBe("x");
@@ -127,9 +127,9 @@ describe("reading through annotation marks", () => {
     });
 
     editor.getEditorState().read(() => {
-      const [glyph, head, continuation, mark] = $getRoot()
-        .getFirstChildOrThrow<ElementNode>()
-        .getChildren();
+      const [glyph, head, continuation, mark] = (
+        $getRoot().getFirstChildOrThrow() as ElementNode
+      ).getChildren();
       const text = (mark as ElementNode).getFirstChildOrThrow();
       expect($previousSiblingThroughMarks(text)?.is(head)).toBe(true);
       expect($nextSiblingThroughMarks(head)?.is(text)).toBe(true);

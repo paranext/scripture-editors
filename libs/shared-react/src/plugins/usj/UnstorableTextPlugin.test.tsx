@@ -1,6 +1,7 @@
 // Should only be used on nodes that are initialized in the test environment.
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 
+import { BrowserDragPlugin } from "./BrowserDragPlugin";
 import { HIDDEN_VIEW_CLIPBOARD_NAMESPACE, MARKER_VIEW_CLIPBOARD_NAMESPACE } from "./nodeCopy.utils";
 import { baseTestEnvironment, updateSelection } from "./react-test.utils";
 import { StructureKeyboardPlugin } from "./StructureKeyboardPlugin";
@@ -132,6 +133,7 @@ async function environment(
       $getRoot().append($createParaNode("p").append(textNode));
     },
     <>
+      <BrowserDragPlugin />
       {withStructureKeyboard && (
         <StructureKeyboardPlugin
           structureProtectionMode={structureProtectionMode}
@@ -1008,7 +1010,12 @@ async function switchableEnvironment(
     useEffect(() => {
       switches.set = setIsEnabled;
     }, []);
-    return <UnstorableTextPlugin isEnabled={isEnabledNow} onRemoved={onRemoved} />;
+    return (
+      <>
+        <BrowserDragPlugin />
+        <UnstorableTextPlugin isEnabled={isEnabledNow} onRemoved={onRemoved} />
+      </>
+    );
   }
   let textNode: TextNode;
   const { editor } = await baseTestEnvironment(

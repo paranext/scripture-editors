@@ -167,7 +167,9 @@ describe("a Tier-2 rebuild over carriers an annotation cuts into pieces", () => 
     const marked = load(caUsj, viewOptions);
     marked.update(
       () => {
-        const char = $getRoot().getLastChild();
+        // The load puts a span at the document's root in an implied paragraph.
+        const block = $getRoot().getLastChild();
+        const char = $isElementNode(block) ? block.getFirstChild() : null;
         const content = $isElementNode(char) ? char.getChildAtIndex(1) : null;
         if (!$isTextNode(content)) throw new Error("expected the span's content text");
         const [, three] = content.splitText(1);

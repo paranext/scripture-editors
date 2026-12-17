@@ -250,7 +250,7 @@ describe("ScriptureReferencePlugin", () => {
       // marker span, so the trailing bytes land outside the span and never re-tokenize. Already
       // being in the target verse means "already here" — leave the caret untouched.
       const { editor, setScrRef } = await testEnvironment(scrRef, mockOnScrRefChange);
-      updateSelection(editor, secondVerseTextNode, 2);
+      parkUnannounced(editor, () => updateSelection(editor, secondVerseTextNode, 2));
 
       await setScrRef({ ...scrRef, verseNum: 2 });
 
@@ -270,7 +270,7 @@ describe("ScriptureReferencePlugin", () => {
         mockOnScrRefChange,
         $twoChapterState,
       );
-      updateSelection(editor, chapter1Verse2Text, 2); // caret in chapter 1, verse 2
+      parkUnannounced(editor, () => updateSelection(editor, chapter1Verse2Text, 2)); // caret in chapter 1, verse 2
 
       await setScrRef({ book: "GEN", chapterNum: 2, verseNum: 2 });
 
@@ -290,7 +290,7 @@ describe("ScriptureReferencePlugin", () => {
         mockOnScrRefChange,
         $twoChapterState,
       );
-      updateSelection(editor, chapter2Verse2Text, 5); // caret mid-content in chapter 2, verse 2
+      parkUnannounced(editor, () => updateSelection(editor, chapter2Verse2Text, 5)); // caret mid-content in chapter 2, verse 2
 
       await setScrRef({ book: "GEN", chapterNum: 2, verseNum: 2 });
 
@@ -326,7 +326,7 @@ describe("ScriptureReferencePlugin", () => {
 
     it("should not move the cursor if already in range", async () => {
       const { editor, setScrRef } = await testEnvironment(scrRef, mockOnScrRefChange);
-      updateSelection(editor, thirdVerseTextNode, 2);
+      parkUnannounced(editor, () => updateSelection(editor, thirdVerseTextNode, 2));
 
       await setScrRef({ ...scrRef, verseNum: 3 });
 
@@ -598,7 +598,7 @@ describe("ScriptureReferencePlugin", () => {
         mockOnScrRefChange,
         $editableVerseFinalNoteState,
       );
-      selectAfterVerseFinalNote(editor);
+      parkUnannounced(editor, () => selectAfterVerseFinalNote(editor));
 
       await setScrRef({ ...scrRef, verseNum: 2 });
 
@@ -612,7 +612,7 @@ describe("ScriptureReferencePlugin", () => {
         mockOnScrRefChange,
         $immutableVerseFinalNoteState,
       );
-      selectAfterVerseFinalNote(editor);
+      parkUnannounced(editor, () => selectAfterVerseFinalNote(editor));
 
       await setScrRef({ ...scrRef, verseNum: 2 });
 
@@ -629,7 +629,7 @@ describe("ScriptureReferencePlugin", () => {
         mockOnScrRefChange,
         $editableVerseFinalNoteState,
       );
-      selectAfterVerseFinalNote(editor);
+      parkUnannounced(editor, () => selectAfterVerseFinalNote(editor));
 
       await setScrRef({ ...scrRef, verseNum: 3 });
 
@@ -1043,7 +1043,7 @@ describe("ScriptureReferencePlugin", () => {
 
     it("applies a navigation to verse 0 (chapter top) without echoing anything", async () => {
       const { editor, setScrRef } = await testEnvironment(scrRef, mockOnScrRefChange);
-      updateSelection(editor, secondVerseTextNode, 3);
+      parkUnannounced(editor, () => updateSelection(editor, secondVerseTextNode, 3));
 
       await setScrRef({ book: "GEN", chapterNum: 1, verseNum: 0 });
       await flushQueuedEvents();
@@ -1103,7 +1103,7 @@ describe("ScriptureReferencePlugin", () => {
 
     it("does not move the caret into a wrong-book document arriving mid-navigation (placement gate)", async () => {
       const { editor, setScrRef } = await testEnvironment(scrRef, mockOnScrRefChange);
-      updateSelection(editor, secondVerseTextNode, 3);
+      parkUnannounced(editor, () => updateSelection(editor, secondVerseTextNode, 3));
 
       // Host navigates to LEV 1:2; GEN stays mounted (LEV's document never arrives).
       await setScrRef({ book: "LEV", chapterNum: 1, verseNum: 2 });
@@ -1818,6 +1818,20 @@ function $expectCaretAtVerseAfterFinalNoteStart() {
   expect(selection.isCollapsed()).toBe(true);
   const { key, offset, type } = selection.focus;
   expect(acceptable).toContainEqual({ key, offset, type });
+}
+
+/**
+ * Runs `place`, which puts the caret somewhere, without the plugin hearing of it: the caret is
+ * already there when the test starts, rather than a move of the user's to report.
+ */
+function parkUnannounced(editor: LexicalEditor, place: () => void) {
+  const unregister = editor.registerCommand(
+    SELECTION_CHANGE_COMMAND,
+    () => true,
+    COMMAND_PRIORITY_CRITICAL,
+  );
+  place();
+  unregister();
 }
 
 /**

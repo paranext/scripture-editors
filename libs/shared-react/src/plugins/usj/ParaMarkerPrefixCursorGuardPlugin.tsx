@@ -506,6 +506,7 @@ export function $paraContentStartIndex(para: ParaLikeNode): number {
       }
     } else if ($isSomeVerseNode(child)) {
       index++;
+      // eslint-disable-next-line scripture-editors/no-raw-carrier-accessors -- counts child indexes, and each piece of a cut verse number has its own
       child = child.getNextSibling();
     } else if (
       $isCaretHost(child) &&

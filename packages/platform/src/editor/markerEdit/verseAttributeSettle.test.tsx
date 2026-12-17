@@ -25,7 +25,6 @@ import {
   $createTextNode,
   $getRoot,
   $getSelection,
-  $hasUpdateTag,
   $isRangeSelection,
   $isTextNode,
   $setSelection,
@@ -1234,8 +1233,7 @@ describe("a \\va value deletion on the commit after an applied update that moved
       if (!$isTextNode(body)) throw new Error("body text node missing");
       return body;
     };
-    // A collaborator's apply whose ops the tree already reflects commits only the caret, so
-    // Lexical keeps its tag on the editor for the next commit.
+    // A collaborator's apply whose ops the tree already reflects commits only the caret.
     markApplyingUpdate(editor, "remote");
     try {
       act(() =>
@@ -1254,11 +1252,9 @@ describe("a \\va value deletion on the commit after an applied update that moved
     // The user deletes the `\va` value with the caret elsewhere. Removing a piece inside the wrapper
     // neither dirties the verse nor leaves a shape the engine pends from the tree alone, so the
     // pend below comes only from the engine's destroyed-owner listener.
-    let isTagCarriedOver = false;
     act(() =>
       editor.update(
         () => {
-          isTagCarriedOver = $hasUpdateTag(DELTA_CHANGE_TAG);
           $verseAttributeRunPieces($firstVerse(), "va").value?.remove();
           $bodyTextNode().select(0, 0);
         },
@@ -1266,7 +1262,6 @@ describe("a \\va value deletion on the commit after an applied update that moved
       ),
     );
 
-    expect(isTagCarriedOver).toBe(true);
     editor.read(() => expect($isDisplayOwnerPended($firstVerse())).toBe(true));
   });
 });

@@ -13,7 +13,7 @@ import { SettledOnlyRun, SettledRunMember } from "../markerEdit/settledOnlyRuns.
 import { FragmentAccumulator, Tier2Context } from "../markerEdit/tier2Rebuild.utils";
 import { ByteAlignment } from "../markerEdit/usfmByteAlignment.utils";
 import { AnchoredTransientInput, LastKnownCaret } from "../markerEdit/virtualSettle.utils";
-import { Klass, LexicalEditor, LexicalNode, LexicalNodeReplacement, NodeKey } from "lexical";
+import { EditorState, Klass, LexicalNode, LexicalNodeReplacement, NodeKey } from "lexical";
 
 /** Everything the translation needs about the editor's current pending state. */
 export interface SettledPositionContext {
@@ -59,7 +59,7 @@ export interface TransientCut {
 
 /**
  * One settle scope, prepared for position mapping: the live nodes the settle replaces, the settled
- * nodes it replaces them with (materialized into a scratch editor so they can be walked like any
+ * nodes it replaces them with (parsed into a scratch document so they can be walked like any
  * other tree), and the two byte fragments that pair the two sides up.
  *
  * The fragments are the joint. Settling is re-tokenization of DISPLAYED bytes, so the live scope
@@ -83,9 +83,9 @@ export interface SettleScopePlan {
   readonly liveFragment: FragmentAccumulator | undefined;
   /** Where the declared bytes were cut out of `liveFragment`, when they were. */
   readonly liveCut: TransientCut | undefined;
-  /** Headless editor whose root children are the settled replacement nodes (para/chapter) or the
+  /** Document whose root children are the settled replacement nodes (para/chapter) or the
    *  single settled note (note). Fragment spans keyed by SCRATCH keys. */
-  readonly scratch: LexicalEditor;
+  readonly scratch: EditorState;
   /** Settled fragment over the scratch root, or `undefined` for the same reason
    * {@link SettleScopePlan.liveFragment} can be. */
   readonly scratchFragment: FragmentAccumulator | undefined;

@@ -5,7 +5,7 @@
  * afterwards — reading the document must never settle it under the user.
  */
 import { isViewEnabled } from "./editorViews.test-helpers";
-import { contentPath } from "./positions/positions.test-helpers";
+import { $chapterAttributeSpan, contentPath } from "./positions/positions.test-helpers";
 import {
   expectTier2FixedPoint,
   mountExpandedNoteEditor,
@@ -556,8 +556,7 @@ const pendingShapes: PendingShape[] = [
       ],
     },
     $edit: () => {
-      const span = $getRoot().getChildren().find($isCharNode);
-      const glyph = span?.getFirstChild();
+      const glyph = $chapterAttributeSpan().getFirstChild();
       const value = glyph?.getNextSibling();
       if (!$isMarkerNode(glyph) || !$isTextNode(value)) throw new Error("expected the \\ca span");
       value.setTextContent(`${value.getTextContent()}4`);
@@ -748,9 +747,7 @@ const pendingShapes: PendingShape[] = [
       ],
     },
     $edit: () => {
-      const char = $getRoot().getChildren().find($isCharNode);
-      if (!char) throw new Error("expected the root-level ca char");
-      const value = char
+      const value = $chapterAttributeSpan()
         .getChildren()
         .find((child): child is TextNode => $isTextNode(child) && !$isMarkerNode(child));
       if (!value) throw new Error("expected the char's value text");

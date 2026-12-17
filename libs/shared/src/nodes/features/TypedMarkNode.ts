@@ -228,6 +228,30 @@ export function clearTypedMarkRemovalSilences(editor: LexicalEditor): void {
   reportedMarks.get(editor)?.clear();
 }
 
+/**
+ * Claim the report of `type`/`id`'s removal by the mark `key`, for a mark that left the document
+ * without `remove()` running and so cannot make it.
+ *
+ * @returns `false` when the host has already heard of this removal, so it is not to be reported.
+ */
+export function claimTypedMarkRemovalReport(
+  editor: LexicalEditor,
+  key: NodeKey,
+  type: string,
+  id: string,
+): boolean {
+  const annotation = annotationKey(type, id);
+  const reportedHere = reportedMarks.get(editor);
+  if (silencedRemovals.get(editor)?.has(annotation) || reportedHere?.get(annotation)?.has(key))
+    return false;
+  if (reportedHere) {
+    const marks = reportedHere.get(annotation) ?? new Set();
+    marks.add(key);
+    reportedHere.set(annotation, marks);
+  }
+  return true;
+}
+
 /** Drop the callback for `type`/`id` from `registry`'s entry for `key`. */
 function dropRegisteredCallback<T>(
   registry: Map<NodeKey, { [type: string]: { [id: string]: T } }>,
@@ -1034,18 +1058,11 @@ export class TypedMarkNode extends ElementNode {
     if (!callback) return;
 
     const editor = $getEditor();
-    const key = annotationKey(type, id);
-    const reportedHere = reportedMarks.get(editor);
-    if (silencedRemovals.get(editor)?.has(key) || reportedHere?.get(key)?.has(this.getKey())) {
+    if (!claimTypedMarkRemovalReport(editor, this.getKey(), type, id)) {
       this.removeOnRemoveFor(type, id);
       return;
     }
     removalReports.get(editor)?.push([type, id]);
-    if (reportedHere) {
-      let marks = reportedHere.get(key);
-      if (!marks) reportedHere.set(key, (marks = new Set()));
-      marks.add(this.getKey());
-    }
     try {
       callback(type, id, cause, this.getTextContent());
     } catch (error) {

@@ -166,7 +166,7 @@ forEachView(EDITING_VIEWS, ({ view }) => {
       const newKey = requireDefined(reported.at(-1), "key after the apply");
       const isCollapsed = lexical
         .getEditorState()
-        .read(() => $getNodeByKey<NoteNode>(newKey)?.getIsCollapsed());
+        .read(() => ($getNodeByKey(newKey) as NoteNode | null)?.getIsCollapsed());
       expect(isCollapsed).toBe(false);
     });
   });

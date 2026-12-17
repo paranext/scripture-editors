@@ -51,8 +51,7 @@ describe("ImmutableTypedTextNode rendering", () => {
       destinationKey = destination.getKey();
       $getRoot().append($createParaNode("p").append(glyph), destination);
     });
-    const firstElement = editor.getElementByKey(key);
-    expect(firstElement?.textContent).toBe("//");
+    expect(editor.getElementByKey(key)?.textContent).toBe("//");
 
     editor.update(
       () => {
@@ -60,15 +59,13 @@ describe("ImmutableTypedTextNode rendering", () => {
         const destination = $getNodeByKey(destinationKey);
         if (!glyph || !$isElementNode(destination))
           throw new Error("expected the glyph and its destination");
-        // Same node, same key, new parent — Lexical builds it a NEW element here.
         destination.append(glyph);
       },
       { discrete: true },
     );
 
-    const movedElement = editor.getElementByKey(key);
-    expect(movedElement).not.toBe(firstElement); // the element really was re-created
-    expect(movedElement?.textContent).toBe("//");
+    expect(editor.getElementByKey(key)?.parentElement).toBe(editor.getElementByKey(destinationKey));
+    expect(editor.getElementByKey(key)?.textContent).toBe("//");
   });
 
   it("re-renders its bytes when the text is set in place", () => {

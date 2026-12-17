@@ -15,6 +15,7 @@ import {
   $createGutterMarkerNode,
   $createTypedMarkNode,
   $createImmutableChapterNode,
+  $createImpliedParaNode,
   $createParaNode,
   $isImmutableChapterNode,
   $isParaNode,
@@ -246,6 +247,48 @@ describe("ParaNodePlugin", () => {
       });
 
       expect(await markers(editor)).toEqual(["q1", "p"]);
+    });
+  });
+
+  describe("a range from unmarked content into a paragraph, typed over", () => {
+    async function typeOver(startOffset: number): Promise<string[]> {
+      let unmarked: TextNode;
+      let content: TextNode;
+      const { editor } = await testEnvironment(() => {
+        unmarked = $createTextNode("two");
+        content = $createTextNode("quote text");
+        $getRoot().append(
+          $createImmutableChapterNode("1"),
+          $createImpliedParaNode().append(unmarked),
+          $createParaNode("q1").append(content),
+        );
+      });
+      await sutUpdate(editor, () => {
+        const selection = $createRangeSelection();
+        selection.anchor.set(unmarked.getKey(), startOffset, "text");
+        selection.focus.set(content.getKey(), "quote ".length, "text");
+        $setSelection(selection);
+      });
+      await sutUpdate(editor, () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) selection.insertText("x");
+      });
+      return editor.getEditorState().read(() =>
+        $getRoot()
+          .getChildren()
+          .slice(1)
+          .map(
+            (block) => `${$isParaNode(block) ? block.getMarker() : "-"} ${block.getTextContent()}`,
+          ),
+      );
+    }
+
+    it("keeps the paragraph's marker when none of the unmarked content is left", async () => {
+      expect(await typeOver(0)).toEqual(["q1 xtext"]);
+    });
+
+    it("leaves what it joins unmarked when some of that content is left", async () => {
+      expect(await typeOver(1)).toEqual(["- txtext"]);
     });
   });
 });

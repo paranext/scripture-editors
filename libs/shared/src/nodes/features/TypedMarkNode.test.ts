@@ -71,7 +71,7 @@ describe("TypedMarkNode", () => {
       );
     });
     const $mark = () => {
-      const mark = $getRoot().getFirstChild<ParaNode>()?.getFirstChild();
+      const mark = ($getRoot().getFirstChild() as ParaNode | null)?.getFirstChild();
       if (!$isTypedMarkNode(mark)) throw new Error("no mark");
       return mark;
     };
@@ -549,7 +549,7 @@ describe("TypedMarkNode", () => {
         () => {
           $getNodeByKey(removedKey)?.remove();
           // Removing the emptied mark's last child drops the mark without its `remove()`.
-          $getNodeByKey<TypedMarkNode>(droppedKey)?.getFirstChild()?.remove();
+          ($getNodeByKey(droppedKey) as TypedMarkNode | null)?.getFirstChild()?.remove();
         },
         { discrete: true },
       );
@@ -896,7 +896,7 @@ describe("TypedMarkNode", () => {
       );
 
       editor.getEditorState().read(() => {
-        const para = $getRoot().getFirstChildOrThrow<ParaNode>();
+        const para = $getRoot().getFirstChildOrThrow() as ParaNode;
         const children = para.getChildren();
         const marks = children.filter($isTypedMarkNode).map((mark) => mark.getTextContent());
         expect(marks).toEqual(["ace", " of"]);
@@ -968,7 +968,7 @@ describe("TypedMarkNode", () => {
       );
 
       editor.getEditorState().read(() => {
-        const para = $getRoot().getFirstChildOrThrow<ParaNode>();
+        const para = $getRoot().getFirstChildOrThrow() as ParaNode;
         expect(milestone.getParent()?.is(para)).toBe(true);
         const wrapper = milestone.getNextSibling();
         expect($isAttributeRunNode(wrapper)).toBe(true);
@@ -1009,7 +1009,7 @@ describe("TypedMarkNode", () => {
       );
 
       editor.getEditorState().read(() => {
-        const para = $getRoot().getFirstChildOrThrow<ParaNode>();
+        const para = $getRoot().getFirstChildOrThrow() as ParaNode;
         expect(verse.getParent()?.is(para)).toBe(true);
         expect(verse.getTextContent()).toBe(verseText);
         const wrapper = verse.getNextSibling();
@@ -1045,7 +1045,7 @@ describe("TypedMarkNode", () => {
       );
 
       editor.getEditorState().read(() => {
-        const para = $getRoot().getFirstChildOrThrow<ParaNode>();
+        const para = $getRoot().getFirstChildOrThrow() as ParaNode;
         // Offset 3 sits right in front of the verse's digit; the trailing separator after it is
         // never held, even though the range runs past it into the following text.
         expect($held(verse)).toEqual([[3, 4]]);
@@ -1071,7 +1071,7 @@ describe("TypedMarkNode", () => {
       );
 
       editor.getEditorState().read(() => {
-        const para = $getRoot().getFirstChildOrThrow<ParaNode>();
+        const para = $getRoot().getFirstChildOrThrow() as ParaNode;
         const latest = unmatched.getLatest();
         expect(latest.getTextContent()).toBe("\\*");
         expect(latest.getParent()?.is(para)).toBe(true);
@@ -1267,7 +1267,7 @@ describe("TypedMarkNode", () => {
       );
 
       editor.getEditorState().read(() => {
-        const para = $getRoot().getFirstChildOrThrow<ParaNode>();
+        const para = $getRoot().getFirstChildOrThrow() as ParaNode;
         const wrapper = milestone.getNextSibling();
         expect($isAttributeRunNode(wrapper)).toBe(true);
         expect(wrapper?.getParent()?.is(para)).toBe(true);
@@ -1336,7 +1336,7 @@ describe("TypedMarkNode", () => {
         expect(verse.getLatest().getTextContent()).toBe(verseText);
         expect($held(verse.getLatest())).toEqual([[3, 5]]);
         expect(
-          $getRoot().getFirstChildOrThrow<ParaNode>().getChildren().some($isTypedMarkNode),
+          ($getRoot().getFirstChildOrThrow() as ParaNode).getChildren().some($isTypedMarkNode),
         ).toBe(false);
       });
     });

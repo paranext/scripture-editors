@@ -342,7 +342,10 @@ describe("a gesture any other handler refuses arms nothing either", () => {
       () => {
         $appendTwoParas();
         const { verse } = $appendVersePara();
-        versePara = requireDefined(verse.getParent<ParaNode>() ?? undefined, "verse paragraph");
+        versePara = requireDefined(
+          (verse.getParent() as ParaNode | null) ?? undefined,
+          "verse paragraph",
+        );
       },
       <>
         <MarkerEditPlugin viewOptions={viewOptions} structureProtectionMode="guarded" />
@@ -350,7 +353,10 @@ describe("a gesture any other handler refuses arms nothing either", () => {
       </>,
     );
     await selectFromParaStart(editor, versePara, () =>
-      requireDefined(versePara.getLastChild<TextNode>() ?? undefined, "verse paragraph content"),
+      requireDefined(
+        (versePara.getLastChild() as TextNode | null) ?? undefined,
+        "verse paragraph content",
+      ),
     );
     await pressDelete(editor);
     editor.getEditorState().read(() => expect(versePara.getTextContent()).toContain("beginning"));
@@ -960,7 +966,7 @@ describe("user deletes a paragraph's entire visible representation", () => {
       );
       ({ verse } = $appendVersePara());
       versePara = requireDefined(
-        verse.getParent<ParaNode>() ?? undefined,
+        (verse.getParent() as ParaNode | null) ?? undefined,
         "verse paragraph missing",
       );
     });
@@ -1341,6 +1347,51 @@ forEachView(EDITING_VIEWS, ({ view }) => {
       await pressDeleteKey(lexical);
 
       expect(savedParaTexts(ref.current?.getUsj())).toEqual(["firdle", "last"]);
+    });
+  });
+});
+
+describe("deleting the whole document", () => {
+  async function selectAllAndPress(editor: LexicalEditor, key: "Backspace" | "Delete") {
+    await act(async () =>
+      editor.update(() => {
+        $getRoot().select(0, $getRoot().getChildrenSize());
+        editor.dispatchCommand(
+          KEY_DOWN_COMMAND,
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+      }),
+    );
+  }
+
+  it.each(["Backspace", "Delete"] as const)(
+    "%s leaves one empty paragraph that shows its marker, and typing goes in it",
+    async (key) => {
+      const { editor } = await testEnvironment(() => void $appendTwoParas());
+
+      await selectAllAndPress(editor, key);
+
+      editor.getEditorState().read(() => {
+        expect($getRoot().getChildrenSize()).toBe(1);
+        expect($getRoot().getTextContent()).toBe(`\\p${NBSP}`);
+      });
+      await act(async () =>
+        editor.update(() => void editor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, "x")),
+      );
+      expect(usjOf(editor)?.content).toEqual([{ type: "para", marker: "p", content: ["x"] }]);
+    },
+  );
+
+  it("leaves an empty document that had no marked paragraph as it is", async () => {
+    const { editor } = await testEnvironment(
+      () => void $getRoot().append($createImpliedParaNode().append($createTextNode("one"))),
+    );
+
+    await selectAllAndPress(editor, "Delete");
+
+    editor.getEditorState().read(() => {
+      expect($getRoot().getTextContent()).toBe("");
+      expect($getRoot().getChildren().some($isParaNode)).toBe(false);
     });
   });
 });

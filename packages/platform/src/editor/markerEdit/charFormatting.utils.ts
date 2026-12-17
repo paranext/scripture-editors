@@ -149,9 +149,7 @@ export function $removeCharFormattingFromSelection(): boolean {
     // Plain text now, so it sheds the structural separator it carried as a span's first content.
     // Shed on the LATEST instance: an earlier iteration's reopen may have prefixed the separator
     // onto this very node through a writable clone (a later covered node rides along in the
-    // reopened span until its own turn), leaving `target` stale — and `setTextContent` compares
-    // the new text against the STALE instance's own, so the shed would silently no-op exactly
-    // when the pre-prefix text equals the post-shed text, leaving the separator byte in the file.
+    // reopened span until its own turn), leaving `target` stale.
     // Only a text whose whole carrier starts with the separator carries one: a later piece of a
     // display-byte carrier an annotation cuts (a note caller's closing no-break space) is not where
     // a span's content starts.

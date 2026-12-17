@@ -398,8 +398,8 @@ describe("$getMarkerMenuContext", () => {
       const editor = await emptyBookEditor();
       await act(async () =>
         editor.update(() => {
-          const book = $getRoot().getFirstChild<BookNode>();
-          book?.getLastChild<TextNode>()?.select(0, 10);
+          const book = $getRoot().getFirstChild() as BookNode | null;
+          (book?.getLastChild() as TextNode | null)?.select(0, 10);
         }),
       );
       const context = editor.getEditorState().read(() => $getMarkerMenuContext(undefined, 1));

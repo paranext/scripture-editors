@@ -25,7 +25,6 @@ import {
   GENERATOR_NOTE_CALLER,
   HIDDEN_NOTE_CALLER,
   IMMUTABLE_NOTE_CALLER_NODE_TYPE,
-  NoteNode,
 } from "shared";
 
 /**
@@ -191,8 +190,8 @@ export class ImmutableNoteCallerNode extends DecoratorNode<ReactNode> {
   }
 
   override decorate(editor: LexicalEditor): ReactElement | null {
-    const noteNode = this.getParent<NoteNode>();
-    if (!noteNode) return null;
+    const noteNode = this.getParent();
+    if (!$isNoteNode(noteNode)) return null;
 
     const noteNodeKey = noteNode.getKey();
     const noteIsCollapsed = noteNode.getIsCollapsed();
@@ -288,7 +287,7 @@ export function isSerializedImmutableNoteCallerNode(
 // to prevent.
 function getNoteCaller(editor: LexicalEditor, noteNodeKey: NodeKey): string {
   return editor.getEditorState().read(() => {
-    const noteNode = $getNodeByKey<NoteNode>(noteNodeKey);
+    const noteNode = $getNodeByKey(noteNodeKey);
     if (!$isNoteNode(noteNode))
       throw new Error(`getNoteCaller: Note node not found: ${noteNodeKey}`);
 
@@ -303,12 +302,12 @@ function setNoteCaller(
   caller: string,
 ): void {
   editor.update(() => {
-    const noteNode = $getNodeByKey<NoteNode>(noteNodeKey);
+    const noteNode = $getNodeByKey(noteNodeKey);
     if (!$isNoteNode(noteNode))
       throw new Error(`setNoteCaller: Note node not found: ${noteNodeKey}`);
 
     noteNode.setCaller(caller);
-    const callerNode = $getNodeByKey<ImmutableNoteCallerNode>(callerNodeKey);
+    const callerNode = $getNodeByKey(callerNodeKey);
     if (!$isImmutableNoteCallerNode(callerNode))
       throw new Error(`setNoteCaller: Caller node not found: ${callerNodeKey}`);
 
@@ -321,7 +320,7 @@ function getNoteOps(
   noteNodeKey: NodeKey,
 ): DeltaOpInsertNoteEmbed[] | undefined {
   return editor.getEditorState().read(() => {
-    const noteNode = $getNodeByKey<NoteNode>(noteNodeKey);
+    const noteNode = $getNodeByKey(noteNodeKey);
     if (!$isNoteNode(noteNode)) throw new Error(`getNoteOps: Note node not found: ${noteNodeKey}`);
 
     return $getParticularNodeOps(noteNode) as DeltaOpInsertNoteEmbed[];

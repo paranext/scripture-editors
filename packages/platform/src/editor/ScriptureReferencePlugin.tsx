@@ -308,7 +308,8 @@ export function ScriptureReferencePlugin({
           const machine = machineRef.current;
           // $resolvePosition MUST be called inline here, in the command's active editor-state
           // context - see onSelectionSettled's doc before folding it into the helper.
-          if (machine.phase === "idle") onSelectionSettled(machine, $resolvePosition());
+          if (machine.phase === "idle" && !$isReplacingDocument(editor))
+            onSelectionSettled(machine, $resolvePosition());
           return false;
         },
         COMMAND_PRIORITY_LOW,
@@ -580,6 +581,29 @@ function getBookChapterIdentity(editorState: EditorState): string {
     const chapter = $getRoot().getChildren().find($isSomeChapterNode);
     return `${$getFirstBookNode()?.getCode() ?? ""}|${chapter?.getNumber() ?? ""}`;
   });
+}
+
+/**
+ * Whether the active update replaces the document: it removes a book line and adds another, or the
+ * same for the chapter number of a document with no book line. Lexical announces the replacement's
+ * own selection inside that update, before the mutation listeners can open the navigation window
+ * that silences it, so the announcement has to recognize the replacement itself (R2).
+ */
+function $isReplacingDocument(editor: LexicalEditor): boolean {
+  const $identityKeys = (): { book: NodeKey[]; chapter: NodeKey[] } => {
+    const children = $getRoot().getChildren();
+    return {
+      book: children.filter($isBookNode).map((node) => node.getKey()),
+      chapter: children.filter($isSomeChapterNode).map((node) => node.getKey()),
+    };
+  };
+  const before = editor.getEditorState().read($identityKeys);
+  const after = $identityKeys();
+  const kind = after.book.length > 0 ? "book" : "chapter";
+  return (
+    before[kind].some((key) => !after[kind].includes(key)) &&
+    after[kind].some((key) => !before[kind].includes(key))
+  );
 }
 
 /** `selectionSettled`: the caret is somewhere; the phase decides whose action that was.

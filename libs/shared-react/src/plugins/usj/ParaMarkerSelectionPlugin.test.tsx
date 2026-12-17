@@ -1,6 +1,7 @@
 // Should only be used on nodes that are initialized in the test environment.
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 
+import { registerBrowserLineEdgeKeys } from "./ArrowNavigationPlugin";
 import {
   $createImmutableNoteCallerNode,
   $createImmutableVerseNode,
@@ -607,9 +608,12 @@ describe("ParaMarkerSelectionPlugin — typing collapses to the content, then pr
     [{ key: "Shift", shiftKey: true }],
   ])("%o leaves the marker selected", async (init) => {
     const { editor, li2 } = await environment();
+    // As in the app, where Home is the browser's (`ArrowNavigationPlugin`).
+    const unregister = registerBrowserLineEdgeKeys(editor);
     await selectMarkerOf(editor, li2);
 
     await pressKeyWith(editor, init);
+    unregister();
 
     expect(selectedMarkerOf(editor)).toBe("li2");
   });
@@ -1769,6 +1773,10 @@ describe("ParaMarkerSelectionPlugin — while read-only", () => {
 function dropEventOn(domNode: Node): DragEvent {
   const event = new Event("drop", { cancelable: true }) as unknown as DragEvent;
   Object.defineProperty(event, "target", { value: domNode });
+  // jsdom has no DataTransfer, which every real drop carries.
+  Object.defineProperty(event, "dataTransfer", {
+    value: { getData: () => "", types: [], files: [] },
+  });
   return event;
 }
 

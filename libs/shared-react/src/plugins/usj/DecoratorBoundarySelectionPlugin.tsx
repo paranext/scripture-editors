@@ -1,5 +1,7 @@
 import { $isImmutableNoteCallerNode } from "../../nodes/usj";
+import { registerUnresolvedSelectionAnnouncer } from "./selectionChange.utils";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { mergeRegister } from "@lexical/utils";
 import {
   $createRangeSelectionFromDom,
   $getNearestNodeFromDOMNode,
@@ -323,14 +325,17 @@ export function DecoratorBoundarySelectionPlugin(): null {
   }, [editor]);
 
   useEffect(() => {
-    return editor.registerCommand(
-      SELECTION_CHANGE_COMMAND,
-      () => {
-        if ($snapSelectionToDecoratorBoundaries(editor, isPointerDown.current))
-          isMaterializePending.current = true;
-        return false;
-      },
-      COMMAND_PRIORITY_CRITICAL,
+    return mergeRegister(
+      registerUnresolvedSelectionAnnouncer(editor),
+      editor.registerCommand(
+        SELECTION_CHANGE_COMMAND,
+        () => {
+          if ($snapSelectionToDecoratorBoundaries(editor, isPointerDown.current))
+            isMaterializePending.current = true;
+          return false;
+        },
+        COMMAND_PRIORITY_CRITICAL,
+      ),
     );
   }, [editor]);
 

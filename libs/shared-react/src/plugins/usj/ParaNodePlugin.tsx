@@ -1,5 +1,6 @@
 import { $removeLeadingSpace, wasNodeCreated } from "../../nodes/usj/node-react.utils";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { mergeRegister } from "@lexical/utils";
 import {
   $getNodeByKey,
   $getSelection,
@@ -11,12 +12,14 @@ import {
 } from "lexical";
 import { useEffect } from "react";
 import {
+  $createParaNode,
   $isGutterMarkerNode,
   $isParaNode,
   $nextSiblingThroughMarks,
   $nodeAfterBoundaryThroughMarks,
   $isVisibleMarkerNode,
   getApplyingUpdateSource,
+  ImpliedParaNode,
   ParaNode,
 } from "shared";
 import { $syncParaMarkerGlyph } from "./collab/delta-apply-update.utils";
@@ -34,8 +37,9 @@ function useParaNode(editor: LexicalEditor) {
     }
 
     // Update ParaNode to remove leading space and to not contain text if it is a 'b' marker.
-    return editor.registerNodeTransform(ParaNode, (node: ParaNode) =>
-      $paraNodeTransform(node, editor),
+    return mergeRegister(
+      editor.registerNodeTransform(ParaNode, (node) => $paraNodeTransform(node, editor)),
+      editor.registerNodeTransform(ImpliedParaNode, (node) => $keepJoinedParaMarker(node, editor)),
     );
   }, [editor]);
 }
@@ -135,4 +139,36 @@ function $paraNodeTransform(node: ParaNode, editor: LexicalEditor): void {
 
   // Only text typed into the blank line is refused.
   if (wasEmpty) node.clear();
+}
+
+/**
+ * Keeps the marker of a paragraph the user's selection joined to unmarked content before it, such
+ * as a chapter's alternate number, when the edit took all of that content: Lexical moves what is
+ * left of the paragraph into the unmarked one, which has no marker to save it under.
+ * @param node - Unmarked paragraph that may have taken a paragraph's content.
+ */
+function $keepJoinedParaMarker(node: ImpliedParaNode, editor: LexicalEditor): void {
+  if (node.isEmpty() || getApplyingUpdateSource(editor)) return;
+  const joined = editor.getEditorState().read(() => {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection) || selection.isCollapsed()) return;
+    const [start, end] = selection.isBackward()
+      ? [selection.focus, selection.anchor]
+      : [selection.anchor, selection.focus];
+    const startBlock = start.getNode().getTopLevelElement();
+    const endPara = end.getNode().getTopLevelElement();
+    const unmarked = $getNodeByKey(node.getKey());
+    if (!startBlock || !$isElementNode(unmarked) || !$isParaNode(endPara)) return;
+    // A selection that starts on an earlier line reaches through this one.
+    if (!unmarked.is(startBlock) && !startBlock.isBefore(unmarked)) return;
+    return {
+      key: endPara.getKey(),
+      marker: endPara.getMarker(),
+      unknownAttributes: endPara.getUnknownAttributes(),
+      contentKeys: unmarked.getChildrenKeys(),
+    };
+  });
+  if (!joined || $getNodeByKey(joined.key)?.isAttached()) return;
+  if (joined.contentKeys.some((key) => $getNodeByKey(key)?.getParent()?.is(node))) return;
+  node.replace($createParaNode(joined.marker, joined.unknownAttributes), true);
 }

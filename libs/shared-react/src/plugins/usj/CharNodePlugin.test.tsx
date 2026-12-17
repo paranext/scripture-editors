@@ -513,7 +513,7 @@ describe("CharNodePlugin", () => {
       expect(countContinuationPieces(editor)).toBeGreaterThan(1);
       await act(async () => {
         editor.update(() => {
-          const span = $getRoot().getFirstChildOrThrow<ParaNode>().getFirstChildOrThrow();
+          const span = ($getRoot().getFirstChildOrThrow() as ParaNode).getFirstChildOrThrow();
           if (side === "before")
             span.insertBefore($createCharNode("nd").append($createTextNode("and ")));
           else span.insertAfter($createCharNode("nd").append($createTextNode(" God")));
@@ -548,14 +548,16 @@ describe("CharNodePlugin", () => {
 
     await act(async () => {
       editor.update(() => {
-        const span = $getRoot().getFirstChildOrThrow<ParaNode>().getFirstChildOrThrow<CharNode>();
+        const span = (
+          $getRoot().getFirstChildOrThrow() as ParaNode
+        ).getFirstChildOrThrow() as CharNode;
         const moved = span.getLastChildOrThrow();
         span.insertNewAfter($createRangeSelection(), false).append(moved);
       });
     });
 
     editor.getEditorState().read(() => {
-      const p = $getRoot().getFirstChildOrThrow<ParaNode>();
+      const p = $getRoot().getFirstChildOrThrow() as ParaNode;
       expect(p.getChildrenSize()).toBe(1);
       expect(p.getTextContent()).toBe(`x${NBSP}b`);
     });
@@ -572,11 +574,11 @@ describe("CharNodePlugin", () => {
 
     await act(async () => {
       editor.update(() => {
-        $getRoot()
-          .getFirstChildOrThrow<ParaNode>()
-          .getFirstChildOrThrow<CharNode>()
-          .getFirstChildOrThrow<TextNode>()
-          .select(2, 2);
+        (
+          (
+            ($getRoot().getFirstChildOrThrow() as ParaNode).getFirstChildOrThrow() as CharNode
+          ).getFirstChildOrThrow() as TextNode
+        ).select(2, 2);
       });
     });
     await act(async () => {
@@ -676,8 +678,7 @@ describe("CharNodePlugin", () => {
   describe("an empty span's placeholder when same-attribute spans combine", () => {
     /** Each paragraph child's text, and for a span each of its children's. */
     function $shape(): unknown[] {
-      return $getRoot()
-        .getFirstChildOrThrow<ParaNode>()
+      return ($getRoot().getFirstChildOrThrow() as ParaNode)
         .getChildren()
         .map((child) =>
           $isCharNode(child)
@@ -756,7 +757,7 @@ describe("CharNodePlugin", () => {
         editor.update(() => {
           const placeholder = $createTextNode(NBSP);
           empty = $createCharNode("nd").append(placeholder);
-          $getRoot().getFirstChildOrThrow<ParaNode>().getFirstChildOrThrow().insertAfter(empty);
+          ($getRoot().getFirstChildOrThrow() as ParaNode).getFirstChildOrThrow().insertAfter(empty);
           placeholder.select(1, 1);
         });
       });
@@ -831,7 +832,7 @@ describe("CharNodePlugin", () => {
     });
 
     editor.getEditorState().read(() => {
-      const p = $getRoot().getFirstChildOrThrow<ParaNode>();
+      const p = $getRoot().getFirstChildOrThrow() as ParaNode;
       expect(p.getChildren().map((child) => child.getTextContent())).toEqual(["one", "two"]);
     });
   });

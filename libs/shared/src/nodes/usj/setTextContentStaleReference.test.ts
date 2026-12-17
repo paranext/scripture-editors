@@ -12,11 +12,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Capture pins of Lexical's `TextNode` reference semantics — dependency behavior, not this
- * codebase's. `TextNode.setTextContent` short-circuits by comparing the new text against the
- * CAPTURED instance's own `__text` (not the latest version's), so a reference held across a
- * cloning text mutation of the same node can silently no-op exactly when the written value equals
- * the pre-clone text. The shed in `$removeCharFormattingFromSelection` (platform,
- * `charFormatting.utils.ts`) hit this live and writes through `getLatest()` for that reason.
+ * codebase's. `TextNode.setTextContent` compares the new text with the node's LATEST version, so a
+ * write through a reference held across a cloning mutation of the same node still lands.
  *
  * The repo-wide audit of `setTextContent` call sites rests on the three facts pinned here. If a
  * Lexical upgrade turns any of these red, re-run that audit — every "safe" verdict derives from
@@ -30,7 +27,7 @@ function $textNodeByKey(key: string): TextNode {
 }
 
 describe("Lexical TextNode reference semantics (capture pins)", () => {
-  it("setTextContent silently no-ops on a stale reference when the new text equals the pre-clone text; getLatest() defeats it", () => {
+  it("setTextContent on a stale reference lands when the new text equals the pre-clone text", () => {
     const { editor } = createBasicTestEnvironment();
     let key = "";
     editor.update(
@@ -42,33 +39,18 @@ describe("Lexical TextNode reference semantics (capture pins)", () => {
       { discrete: true },
     );
 
-    // The hazard: hold the committed instance, text-mutate the node through a different
-    // (writable) reference, then write the held instance's own old text back.
+    // Hold the committed instance, text-mutate the node through a different (writable) reference,
+    // then write the held instance's own old text back.
     editor.update(
       () => {
         const held = $textNodeByKey(key);
         held.getWritable().setTextContent("prefix one");
         expect(held.getLatest()).not.toBe(held); // the mutation cloned; `held` is now stale
-        held.setTextContent("one"); // equals the STALE instance's text — short-circuits
+        held.setTextContent("one"); // equals the STALE instance's text
       },
       { discrete: true },
     );
-    expect(editor.getEditorState().read(() => $textNodeByKey(key).getTextContent())).toBe(
-      "prefix one", // the write never landed
-    );
-
-    // The fix shape: the same write through getLatest() lands.
-    editor.update(
-      () => {
-        const held = $textNodeByKey(key);
-        held.getWritable().setTextContent("prefix prefix one");
-        held.getLatest().setTextContent("prefix one");
-      },
-      { discrete: true },
-    );
-    expect(editor.getEditorState().read(() => $textNodeByKey(key).getTextContent())).toBe(
-      "prefix one",
-    );
+    expect(editor.getEditorState().read(() => $textNodeByKey(key).getTextContent())).toBe("one");
   });
 
   it("a reference cloned under you by STRUCTURAL surgery still compares text correctly (clones copy __text)", () => {

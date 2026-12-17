@@ -1,4 +1,8 @@
 import { releaseTagsAfterNextCommit } from "./editorUpdate.utils";
+import {
+  $hasUpdateChangedDocument,
+  registerUnresolvedSelectionAnnouncer,
+} from "./selectionChange.utils";
 import { useTransientCaretHost } from "./transientCaretHost";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $findMatchingParent, mergeRegister } from "@lexical/utils";
@@ -300,6 +304,7 @@ export function TrailingNoteCaretGuardPlugin(): null {
     // Command handlers already run inside an update, so $repairCaret tags that one rather than
     // opening a new one (see CaretHostRepair).
     return mergeRegister(
+      registerUnresolvedSelectionAnnouncer(editor),
       editor.registerCommand<KeyboardEvent>(
         KEY_DOWN_COMMAND,
         (event) => {
@@ -326,8 +331,10 @@ export function TrailingNoteCaretGuardPlugin(): null {
           if ($takeCollapsedNotesIntoRange()) {
             // Only the selection moves, so the commit is tagged and the tag released after it:
             // left on, it would ride along on the user's next edit (see CaretHostRepair).
-            $addUpdateTag(CURSOR_CHANGE_TAG);
-            releaseTagsAfterNextCommit(editor, CURSOR_CHANGE_TAG);
+            if (!$hasUpdateChangedDocument()) {
+              $addUpdateTag(CURSOR_CHANGE_TAG);
+              releaseTagsAfterNextCommit(editor, CURSOR_CHANGE_TAG);
+            }
             return false;
           }
           const note = $trailingNoteUnderUnresolvedSelection(editor.getRootElement());

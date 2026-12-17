@@ -103,7 +103,7 @@ async function replaceGrac(
   });
   const screen = editor
     .getEditorState()
-    .read(() => $getRoot().getFirstChildOrThrow<ElementNode>().getTextContent());
+    .read(() => ($getRoot().getFirstChildOrThrow() as ElementNode).getTextContent());
   return { screen, content: deserializeEditorState(editor.getEditorState(), viewOptions)?.content };
 }
 
@@ -176,7 +176,7 @@ describe("replacing a range an annotation mark cuts inside a char span", () => {
       });
       return editor
         .getEditorState()
-        .read(() => $getRoot().getFirstChildOrThrow<ElementNode>().getTextContent());
+        .read(() => ($getRoot().getFirstChildOrThrow() as ElementNode).getTextContent());
     };
     const plain = await typedOverNote(false);
     const marked = await typedOverNote(true);

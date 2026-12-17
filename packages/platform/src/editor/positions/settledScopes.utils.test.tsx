@@ -437,9 +437,7 @@ describe("$prepareSettleScopes", () => {
 
       const scratchMarker = lexical.getEditorState().read(() => {
         const plan = onlyPlan($prepareSettleScopes(settledPositionContext(lexical)).byFirstLiveKey);
-        return plan.scratch
-          .getEditorState()
-          .read(() => $getRoot().getChildren().find($isNoteNode)?.getMarker());
+        return plan.scratch.read(() => $getRoot().getChildren().find($isNoteNode)?.getMarker());
       });
 
       expect(settledNote.marker).toBe("fe");

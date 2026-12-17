@@ -27,6 +27,8 @@ import {
 } from "lexical";
 import { useCallback, useEffect } from "react";
 import {
+  $logicalPreviousSibling,
+  $lastPiece,
   $getSelectableParaMarker,
   $isCaretHost,
   $isNoteNode,
@@ -105,7 +107,7 @@ function $leadingStopAnchor(arrivalParaKey: NodeKey | undefined): LexicalNode | 
     return $isSomeVerseNode(shownAfter) || $isNoteNode(shownAfter) ? anchorNode : undefined;
   const isLeadingVerse =
     $isSomeVerseNode(shownBefore) &&
-    !!$shownAtOrBefore(shownBefore.getPreviousSibling())?.is(glyph);
+    !!$shownAtOrBefore($logicalPreviousSibling(shownBefore))?.is(glyph);
   return isLeadingVerse && $isNoteNode(shownAfter) ? anchorNode : undefined;
 }
 
@@ -195,7 +197,8 @@ function $extendForwardFromLeadingVerseHost(): boolean {
   host.remove();
   const range = $createRangeSelection();
   range.anchor.set(para.getKey(), boundary, "element");
-  range.focus.set(para.getKey(), next.getIndexWithinParent() + 1, "element");
+  // eslint-disable-next-line scripture-editors/no-raw-carrier-accessors -- the last piece: the selection ends after all of it
+  range.focus.set(para.getKey(), $lastPiece(next).getIndexWithinParent() + 1, "element");
   $setSelection(range);
   // Removing a host is no edit, as everywhere else one is removed.
   $addUpdateTag(CURSOR_CHANGE_TAG);

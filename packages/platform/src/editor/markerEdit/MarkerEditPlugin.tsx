@@ -10,7 +10,10 @@ import {
   $deleteLastOpenerGlyphCharForward,
   $noteDeletionTransform,
   $paraMarkerDeletionTransform,
+  $restoreDefaultParaTransform,
   $prepareReplaceSelection,
+  $removeRangePastedOver,
+  $replaceRangeWithPastedProse,
   $removeGlyphRangeTypedOver,
 } from "./markerEditDeletion.utils";
 import { $pasteOnChapterLine, $splitOnChapterLine } from "./chapterLine.utils";
@@ -56,6 +59,7 @@ import {
   $getSelection,
   $getState,
   $isRangeSelection,
+  $isTextNode,
   BLUR_COMMAND,
   CLICK_COMMAND,
   FOCUS_COMMAND,
@@ -76,6 +80,10 @@ import {
   KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   PASTE_COMMAND,
+  PASTE_TAG,
+  PasteCommandType,
+  SELECTION_CHANGE_COMMAND,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   SKIP_DOM_SELECTION_TAG,
   LexicalCommand,
   LexicalEditor,
@@ -110,6 +118,7 @@ import {
   getMarker as bundledGetMarker,
   ImmutableTypedTextNode,
   ImmutableUnmatchedNode,
+  ImpliedParaNode,
   LoggerBasic,
   MARKER_SETTLE_TAG,
   MarkerLookup,
@@ -133,6 +142,7 @@ import {
 } from "shared";
 import {
   $selectionReachesIntoOpaqueBlock,
+  $isPlainProse,
   $shouldBlockSelectionReplacement,
   $shouldBlockStructuralEdit,
   EditIntent,
@@ -507,6 +517,35 @@ function $isRefusedByStructureProtection(context: MarkerEditContext, intent?: Ed
 }
 
 /**
+ * Readies the selected range for a paste whose clipboard holds only plain text, which Lexical
+ * inserts with no command of its own: as `SELECTION_INSERT_CLIPBOARD_NODES_COMMAND`'s handler does
+ * for prose that came as nodes.
+ *
+ * @returns Whether the text was inserted here, leaving nothing for Lexical to do.
+ */
+function $readyRangeForPlainTextPaste(event: PasteCommandType): boolean {
+  const selection = $getSelection();
+  const clipboard = event && "clipboardData" in event ? event.clipboardData : null;
+  if (!clipboard || !$isRangeSelection(selection)) return false;
+  if (clipboard.getData("application/x-lexical-editor") || clipboard.getData("text/html"))
+    return false;
+  const text = clipboard.getData("text/plain");
+  if (!text) return false;
+  if (/[\r\n\t]/.test(text)) {
+    $removeRangePastedOver(selection);
+    return false;
+  }
+  const isInserted = $replaceRangeWithPastedProse(selection, text);
+  if (isInserted) {
+    event.preventDefault();
+    // Tagged like Lexical's own paste handler, which this one stands in for, so anything that tells
+    // a paste apart (the history gives one an undo step of its own) sees this one too.
+    $addUpdateTag(PASTE_TAG);
+  }
+  return isInserted;
+}
+
+/**
  * The engine's four `PASTE_COMMAND` claims — the in-note `\fp` break and the chapter-line paste at
  * CRITICAL, the character-stack line replay at HIGH, and the paragraph-split arm at LOW. Kept
  * together because they race on one command and their priorities are what keeps them apart;
@@ -722,7 +761,7 @@ function registerPasteNormalization(
     ),
     editor.registerCommand(
       PASTE_COMMAND,
-      () => {
+      (event) => {
         // A multi-line paste splits paragraphs WITHOUT the Enter path: @lexical/clipboard's
         // text/plain handling calls `selection.insertParagraph()` directly per newline (never
         // INSERT_PARAGRAPH_COMMAND), so the INSERT_PARAGRAPH_COMMAND handler can't arm the flag
@@ -735,7 +774,7 @@ function registerPasteNormalization(
         // paste consumed there never arms the flag, exactly as before the in-note claim moved
         // up to CRITICAL.
         context.splitExpected.current = true;
-        return false;
+        return $readyRangeForPlainTextPaste(event);
       },
       COMMAND_PRIORITY_LOW,
     ),
@@ -898,6 +937,10 @@ export function MarkerEditPlugin({
     // update listener for that update's commit — the caret-only counterpart of CURSOR_CHANGE_TAG,
     // which cannot mark a caret-only commit without also marking the user's next one.
     let caretPlacedByApp = false;
+    // Where the user's own move put the caret, when a caret guard answered that move by placing the
+    // caret again in the same update (the host text past a trailing note). The guard's tag marks the
+    // whole commit, so without this the user's departure would read as the app's move.
+    let userMoveAnchorKey: NodeKey | undefined;
     // Anchor of the most recent commit (app-placed or not) — the app-placed branch "did this commit move
     // the caret" comparison. Distinct from lastAnchorKey, which deliberately ignores tagged/
     // app-placed moves (it feeds the BLUR except-the-user's-node fallback).
@@ -1148,6 +1191,11 @@ export function MarkerEditPlugin({
         if ($skipsEnginePass(editor, node)) return;
         $paraMarkerDeletionTransform(node, context);
       }),
+      editor.registerNodeTransform(ImpliedParaNode, (node) => {
+        // A collaborator's deletion is theirs to complete.
+        if ($skipsEnginePass(editor, node) || getApplyingUpdateSource(editor) === "remote") return;
+        $restoreDefaultParaTransform(node, context);
+      }),
       editor.registerNodeTransform(CharNode, (node) => {
         if ($skipsEnginePass(editor, node)) return;
         $charNodeDeletionTransform(node, context);
@@ -1262,8 +1310,8 @@ export function MarkerEditPlugin({
           editor.getEditorState().read(() => {
             for (const [key, mutation] of mutations) {
               if (mutation === "destroyed") continue;
-              const node = $getNodeByKey<TextNode>(key);
-              if (!node || $getState(node, textTypeState) !== "attribute") continue;
+              const node = $getNodeByKey(key);
+              if (!$isTextNode(node) || $getState(node, textTypeState) !== "attribute") continue;
               if ($isAttributeRunNode(node.getParent())) continue;
               editor.getElementByKey(key)?.classList.add("attribute");
             }
@@ -1390,6 +1438,20 @@ export function MarkerEditPlugin({
         COMMAND_PRIORITY_NORMAL,
       ),
       editor.registerCommand(
+        SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+        // Prose pasted as nodes is typed in by `registerInlineProsePaste`, at LOW, so its range is
+        // removed first as any pasted text's is. NORMAL, behind structure protection's refusals.
+        ({ nodes, selection }) =>
+          $isRangeSelection(selection) &&
+          nodes.length > 0 &&
+          nodes.every($isPlainProse) &&
+          $replaceRangeWithPastedProse(
+            selection,
+            nodes.map((node) => node.getTextContent()).join(""),
+          ),
+        COMMAND_PRIORITY_NORMAL,
+      ),
+      editor.registerCommand(
         DELETE_CHARACTER_COMMAND,
         (isBackward: boolean) => {
           // NORMAL priority: below the HIGH refusals (structure protection, opaque blocks), which
@@ -1435,20 +1497,23 @@ export function MarkerEditPlugin({
           // A refused keystroke deletes nothing, so an arm left for it would be read as this
           // gesture's provenance by an unrelated later commit. Structure protection's refusal is
           // asked up front; every other refusal (the opaque-block guard, guarded mode's first
-          // press, any added later) is covered by expiring the arms on a microtask. That is safe
-          // because the rich-text delete keys run to completion inside this same KEY_DOWN
-          // dispatch — Lexical's default KEY_DOWN handler dispatches the delete command
-          // synchronously, and the paragraph transform consumes the arm in that update.
+          // press, any added later) is covered by expiring the arms on a microtask. The rich-text
+          // delete keys run inside this same KEY_DOWN dispatch — Lexical's default KEY_DOWN
+          // handler dispatches the delete command synchronously — but the commit, queued on a
+          // microtask when the dispatch ends, runs the paragraph transform again when the
+          // selection changed. So the arms expire on the microtask after that one.
           if (
             (event.key === "Backspace" || event.key === "Delete") &&
             !$isRefusedByStructureProtection(context, keyDownToIntent(event))
           ) {
             $armWholeParaDeletion(context);
             $armCollapsedParaDeletion(context);
-            queueMicrotask(() => {
-              context.wholeParaDeleteExpected?.clear();
-              context.collapsedDeleteCaretParas?.clear();
-            });
+            queueMicrotask(() =>
+              queueMicrotask(() => {
+                context.wholeParaDeleteExpected?.clear();
+                context.collapsedDeleteCaretParas?.clear();
+              }),
+            );
           }
           // Ctrl+Space collides with the composition trigger of several IMEs (Chinese/Japanese
           // input methods bind it to switch or commit), so mid-composition the keystroke belongs
@@ -1712,6 +1777,17 @@ export function MarkerEditPlugin({
         COMMAND_PRIORITY_LOW,
       ),
       editor.registerCommand(
+        SELECTION_CHANGE_COMMAND,
+        () => {
+          // CRITICAL: ahead of the caret guards, so the caret is still where the user put it.
+          if (caretPlacedByApp || $hasUpdateTag(CURSOR_CHANGE_TAG)) return false;
+          const selection = $getSelection();
+          if ($isRangeSelection(selection)) userMoveAnchorKey = $caretCarrierKey(selection);
+          return false;
+        },
+        COMMAND_PRIORITY_CRITICAL,
+      ),
+      editor.registerCommand(
         APP_PLACED_CARET_COMMAND,
         () => {
           caretPlacedByApp = true;
@@ -1771,8 +1847,13 @@ export function MarkerEditPlugin({
         COMMAND_PRIORITY_LOW,
       ),
       editor.registerUpdateListener(({ editorState, prevEditorState, tags }) => {
-        const isAppPlacedMove = caretPlacedByApp || tags.has(CURSOR_CHANGE_TAG);
+        const hasUserMoved =
+          !caretPlacedByApp &&
+          userMoveAnchorKey !== undefined &&
+          userMoveAnchorKey !== lastCommitAnchorKey;
+        const isAppPlacedMove = caretPlacedByApp || (tags.has(CURSOR_CHANGE_TAG) && !hasUserMoved);
         caretPlacedByApp = false;
+        userMoveAnchorKey = undefined;
         context.splitExpected.current = false;
         context.wholeParaDeleteExpected?.clear();
         context.collapsedDeleteCaretParas?.clear();

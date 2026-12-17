@@ -1030,7 +1030,7 @@ describe("carrier offsets and per-node passes", () => {
       editor.update(
         () => {
           $cutVerse();
-          para = $getRoot().getFirstChildOrThrow<ParaNode>();
+          para = $getRoot().getFirstChildOrThrow() as ParaNode;
         },
         { discrete: true },
       );
@@ -1063,7 +1063,7 @@ describe("carrier offsets and per-node passes", () => {
       editor.update(
         () => {
           verse = $cutVerse();
-          para = $getRoot().getFirstChildOrThrow<ParaNode>();
+          para = $getRoot().getFirstChildOrThrow() as ParaNode;
         },
         { discrete: true },
       );
@@ -1209,7 +1209,7 @@ describe("an update that only re-cuts a carrier", () => {
     editor.update(
       () => {
         if ($isTextNode(text)) text.setTextContent("In the end");
-        written = [...editor._cloneNotNeeded];
+        written = [...editor._cloneNotNeeded.keys()];
       },
       { discrete: true },
     );
@@ -1232,8 +1232,8 @@ describe("an update that only re-cuts a carrier", () => {
     // A Lexical that no longer fills the record: the finalizer cannot tell what changed, so it
     // must not fold the update into the previous step.
     const record = editor._cloneNotNeeded;
-    const spy = vi.spyOn(record, "add").mockImplementation(() => record);
-    onTestFinished(() => spy.mockRestore());
+    Object.defineProperty(record, "size", { configurable: true, get: () => 0 });
+    onTestFinished(() => void Reflect.deleteProperty(record, "size"));
     editor.update(
       () => {
         $setLogicalText(verse, `\\v${NBSP}1  `);

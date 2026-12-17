@@ -5,6 +5,8 @@ import {
   $isEmbedContinuation,
   $isElementNodeClosing,
   $isLegacyAttributeText,
+  $isOpsTransparentPara,
+  $isOTParaLikeNode,
   $isOwnParaPrefixGlyph,
   DeltaOp,
   LF,
@@ -37,7 +39,6 @@ import {
   $isMarkerNode,
   $isMilestoneNode,
   $isNoteNode,
-  $isParaLikeNode,
   $isParaNode,
   $isSomeChapterNode,
   $isUnknownNode,
@@ -233,7 +234,11 @@ function $handleBlockNodes(
   ops: DeltaOp[],
   openParaLikeNodes: ParaLikeNode[],
 ) {
-  if (!currentNode.isInline()) {
+  // Its items stay on the line of the paragraph before them, which stays open.
+  if ($isOpsTransparentPara(currentNode)) return;
+  // An unknown item that holds paragraphs, such as a sidebar, is a block in the editor but inline in
+  // the ops, as it was before the editor made it a block: it does not end the paragraph before it.
+  if (!currentNode.isInline() && !$isUnknownNode(currentNode)) {
     // Handle block nodes
     const openNode = openParaLikeNodes.pop();
     if ($isBookNode(openNode)) ops.push($getBookOp(openNode));
@@ -241,7 +246,7 @@ function $handleBlockNodes(
     else if ($isImpliedParaNode(openNode)) ops.push({ insert: LF });
   }
 
-  if ($isParaLikeNode(currentNode)) {
+  if ($isOTParaLikeNode(currentNode)) {
     // Track when we open para-like nodes
     if (!openParaLikeNodes.includes(currentNode)) {
       openParaLikeNodes.push(currentNode);

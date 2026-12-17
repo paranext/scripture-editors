@@ -16,16 +16,13 @@ import { vi } from "vitest";
 import {
   $createNodeSelection,
   $getRoot,
-  $createRangeSelection,
   $createTextNode,
   $getSelection,
   $isNodeSelection,
   $isRangeSelection,
-  $isTextNode,
   $setSelection,
   LexicalEditor,
   LexicalNode,
-  RangeSelection,
   TextNode,
   COMMAND_PRIORITY_LOW,
   CONTROLLED_TEXT_INSERTION_COMMAND,
@@ -390,7 +387,7 @@ describe("StructureKeyboardPlugin — paste/drop payload sanitization", () => {
       "a node selection",
       () => {
         const selection = $createNodeSelection();
-        const glyph = $getRoot().getFirstChildOrThrow<ParaNode>().getFirstChildOrThrow();
+        const glyph = ($getRoot().getFirstChildOrThrow() as ParaNode).getFirstChildOrThrow();
         selection.add(glyph.getKey());
         $setSelection(selection);
       },
@@ -693,8 +690,8 @@ describe("StructureKeyboardPlugin — two-step delete (unprotected)", () => {
      * Delete with the caret three bytes into `\v 2 `, between `\v ` and `2` — the end of the verse's
      * first piece when a hold on its number cuts it — then what the verse reads and whether the
      * press armed a structural delete. jsdom has no `Selection.modify`, which Lexical's collapsed
-     * delete extends the selection with; the stub gives the outcome a browser does, the focus one
-     * character on, into the next text when the caret ends one.
+     * delete measures with; the stub gives the outcome a browser does, the caret one character on,
+     * into the next text when it ends one.
      */
     async function deleteForwardInVerse(cut: boolean): Promise<{ verse: string; armed: boolean }> {
       let verse!: VerseNode;
@@ -716,22 +713,21 @@ describe("StructureKeyboardPlugin — two-step delete (unprotected)", () => {
         },
         { discrete: true },
       );
-      const prototype = editor.read(() => Object.getPrototypeOf($createRangeSelection()));
-      const modify = vi.spyOn(prototype, "modify").mockImplementation(function (
-        this: RangeSelection,
-      ) {
-        const node = this.focus.getNode();
-        if ($isTextNode(node) && this.focus.offset < node.getTextContentSize())
-          this.focus.set(node.getKey(), this.focus.offset + 1, "text");
+      const modify = Object.getOwnPropertyDescriptor(Selection.prototype, "modify");
+      Selection.prototype.modify = function () {
+        const { focusNode, focusOffset } = this;
+        if (focusNode instanceof Text && focusOffset < focusNode.data.length)
+          this.collapse(focusNode, focusOffset + 1);
         else {
-          const next = node.getNextSibling();
-          if ($isTextNode(next)) this.focus.set(next.getKey(), 1, "text");
+          const next = focusNode?.parentElement?.nextElementSibling?.firstChild;
+          if (next) this.collapse(next, 1);
         }
-      });
+      };
       try {
         await pressKey(editor, "Delete", 0);
       } finally {
-        modify.mockRestore();
+        if (modify) Object.defineProperty(Selection.prototype, "modify", modify);
+        else Reflect.deleteProperty(Selection.prototype, "modify");
       }
       return editor.read(() => ({
         verse: $logicalText(verse.getLatest()),
@@ -918,7 +914,7 @@ describe("StructureKeyboardPlugin — two-step delete guards", () => {
       expect(editor.getRootElement()?.classList.contains("verse-delete-armed")).toBe(true);
       editor.getEditorState().read(() => {
         // Nothing was deleted: the host and both verses are still there.
-        expect($getRoot().getFirstChildOrThrow<ParaNode>().getChildrenSize()).toBe(4);
+        expect(($getRoot().getFirstChildOrThrow() as ParaNode).getChildrenSize()).toBe(4);
       });
     },
   );

@@ -22,17 +22,21 @@ import {
   TextNode,
 } from "lexical";
 import {
+  $logicalNextSibling,
   $charStackContainer,
   $createCharNode,
+  $createImpliedParaNode,
   $createMarkerNode,
   $createMarkerTrailingSeparator,
   $createNodeFromSerializedNode,
+  $createParaNode,
   $createTypedMarkNode,
   $findChapter,
   $innermostCharAncestor,
   $isCharNode,
   $isMarkerNode,
   $isNoteNode,
+  $isParaNode,
   $isSomeParaNode,
   $isSynthesizedMarkerNode,
   $isTypedMarkNode,
@@ -182,6 +186,25 @@ const markerActions: { [marker: string]: UsjMarkerAction } = {
     },
   },
 };
+
+/**
+ * Inserts `node` at the caret. A block that splits its paragraph at the end (a chapter) is followed
+ * by a paragraph of the same marker to type in: Lexical drops the empty half of the split.
+ *
+ * Mutating: call inside `editor.update()`.
+ */
+function $insertAtCaret(selection: RangeSelection, node: LexicalNode): void {
+  const container = selection.anchor.getNode();
+  const para = $findMatchingParent(container, $isSomeParaNode);
+  const following = para?.getNextSibling() ?? null;
+  selection.insertNodes([node]);
+  if (!para || node.isInline() || node.getParent() === null) return;
+  const next = node.getNextSibling();
+  if (following ? following.is(next) : next === null)
+    node.insertAfter(
+      $isParaNode(para) ? $createParaNode(para.getMarker()) : $createImpliedParaNode(),
+    );
+}
 
 /**
  * Returns whether the given USFM marker is supported by {@link getUsjMarkerAction}.
@@ -551,7 +574,7 @@ export function getUsjMarkerAction(
           // the first keystroke.
           if ($isElementNode(lastInsertedNode)) lastInsertedNode.selectEnd();
         } else {
-          selection.insertNodes([nodeToInsert]);
+          $insertAtCaret(selection, nodeToInsert);
           $moveVerseFollowingSpaceToPreviousNode(nodeToInsert);
           // `highlightInserted` is only honored on this branch (plain insert at a collapsed
           // caret). Deliberate: only the `v` action ever sets it, and a verse marker - an inline
@@ -2201,6 +2224,7 @@ function $wrapRunInCharNode(run: TextNode[], marker: string): void {
 function $moveVerseFollowingSpaceToPreviousNode(node: LexicalNode) {
   if (!$isSomeVerseNode(node)) return;
 
+  // eslint-disable-next-line scripture-editors/no-raw-carrier-accessors -- the verse was just inserted, so it is whole, and the space goes on the last piece before it
   $addTrailingSpace(node.getPreviousSibling());
-  $removeLeadingSpace(node.getNextSibling());
+  $removeLeadingSpace($logicalNextSibling(node));
 }

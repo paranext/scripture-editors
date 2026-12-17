@@ -564,8 +564,9 @@ export function $announceAppPlacedCaret(): void {
  * of its own) fills in only an event it takes for a `ClipboardEvent` (by its constructor's name);
  * any other it answers with `document.execCommand("copy")`, which jsdom lacks. A plain stub (the
  * default) takes that path, which the suites of that fallback stub with `execCommandSpy`; `native`
- * gives the stub the `ClipboardEvent` prototype (`test-setup.ts` defines the class), so the default
- * handler writes the copied bytes into `clipboardData` as a browser's would.
+ * makes it a real `ClipboardEvent` (`test-setup.ts` defines the class), so the default handler,
+ * which also reads the event's target, writes the copied bytes into `clipboardData` as a browser's
+ * would.
  */
 export function copyEvent(options: { native?: boolean } = {}): {
   event: ClipboardEvent;
@@ -578,10 +579,11 @@ export function copyEvent(options: { native?: boolean } = {}): {
       store.set(type, data);
     },
   };
-  const event: unknown = Object.assign(
-    options.native ? Object.create(ClipboardEvent.prototype) : {},
-    { clipboardData, preventDefault: vi.fn() },
-  );
+  // Defined rather than assigned: `clipboardData` has no setter on a real event.
+  const event: unknown = Object.defineProperties(options.native ? new ClipboardEvent("copy") : {}, {
+    clipboardData: { value: clipboardData },
+    preventDefault: { value: vi.fn() },
+  });
   return {
     event: event as ClipboardEvent,
     getData: (type: string) => clipboardData.getData(type),

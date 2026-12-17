@@ -21,7 +21,6 @@ import {
   DELETE_WORD_COMMAND,
   LexicalEditor,
   PASTE_COMMAND,
-  RangeSelection,
   REMOVE_TEXT_COMMAND,
   TextNode,
 } from "lexical";
@@ -139,32 +138,30 @@ async function pastePlain(mounted: MountedEditor, text: string): Promise<void> {
 }
 
 /**
- * Makes `RangeSelection.modify` extend a word or line delete by `units` characters, standing in
- * for the browser's word breaks and line wrapping, which jsdom has neither of. Character steps keep
- * their own `modify`. `RangeSelection` is a type-only export, so its prototype is reached through
- * an instance. Returns the restore.
+ * Makes the browser's `Selection.modify` move a word or line step by `units` characters, standing
+ * in for its word breaks and line wrapping, which jsdom has neither of. Character steps keep
+ * whatever `modify` was there. Returns the restore.
  */
-function stubWordAndLineExtent(lexical: LexicalEditor, units: number): () => void {
-  const proto = lexical
-    .getEditorState()
-    .read(() => Object.getPrototypeOf($createRangeSelection()) as RangeSelection);
-  const original = proto.modify;
-  const spy = vi.spyOn(proto, "modify").mockImplementation(function (
-    this: RangeSelection,
-    ...args: Parameters<RangeSelection["modify"]>
-  ) {
-    const [alter, isBackward, granularity] = args;
-    if (granularity === "character" || this.focus.type !== "text") {
-      original.apply(this, args);
+function stubWordAndLineExtent(units: number): () => void {
+  const original = Object.getOwnPropertyDescriptor(Selection.prototype, "modify");
+  const modifyCharacter = Selection.prototype.modify;
+  Selection.prototype.modify = function modify(alter, direction, granularity) {
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = this;
+    if (granularity === "character" || !anchorNode || !(focusNode instanceof Text)) {
+      modifyCharacter?.call(this, alter, direction, granularity);
       return;
     }
-    const { key, offset } = this.focus;
-    const size = this.focus.getNode().getTextContentSize();
-    const to = isBackward ? Math.max(0, offset - units) : Math.min(size, offset + units);
-    this.focus.set(key, to, "text");
-    if (alter === "move") this.anchor.set(key, to, "text");
-  });
-  return () => spy.mockRestore();
+    const to =
+      direction === "backward"
+        ? Math.max(0, focusOffset - units)
+        : Math.min(focusNode.data.length, focusOffset + units);
+    if (alter === "move") this.collapse(focusNode, to);
+    else this.setBaseAndExtent(anchorNode, anchorOffset, focusNode, to);
+  };
+  return () => {
+    if (original) Object.defineProperty(Selection.prototype, "modify", original);
+    else Reflect.deleteProperty(Selection.prototype, "modify");
+  };
 }
 
 function textOf(content: MarkerContent[] | undefined): string {
@@ -273,7 +270,7 @@ describe.each(CONFIGS)("deleting in the $label view", ({ viewName, structureProt
       ["line", DELETE_LINE_COMMAND],
     ])("a %s delete", async (_, command) => {
       const { mounted, onRemoved } = await mount(["x/ab/y"]);
-      const restore = stubWordAndLineExtent(mounted.lexical, 2);
+      const restore = stubWordAndLineExtent(2);
       try {
         await select(mounted, { text: "x/ab/y", offset: 4 });
 
@@ -624,7 +621,7 @@ describe.each(enabledViews(["standard", "visible"]))(
       ["line", DELETE_LINE_COMMAND],
     ])("a %s delete joins two `/`, telling no one", async (_, command) => {
       const { mounted, onRemoved } = await mount(["x/ab/y"]);
-      const restore = stubWordAndLineExtent(mounted.lexical, 2);
+      const restore = stubWordAndLineExtent(2);
       try {
         await select(mounted, { text: "x/ab/y", offset: 4 });
 

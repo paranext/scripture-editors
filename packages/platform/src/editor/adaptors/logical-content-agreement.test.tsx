@@ -484,7 +484,7 @@ describe("content semantics agreement inside a span or a note", () => {
 
     let logicalItems: ContentItemSummary[] = [];
     editor.getEditorState().read(() => {
-      const container = $getRoot().getFirstChildOrThrow<ElementNode>().getFirstChild();
+      const container = ($getRoot().getFirstChildOrThrow() as ElementNode).getFirstChild();
       if (!$isElementNode(container)) throw new Error("Expected the built container");
       logicalItems = $logicalSummary(container, view);
     });

@@ -65,7 +65,6 @@ import {
   nbspValueToDisplay,
   textTypeState,
   $logicalText,
-  $removeRangeHeldByMarks,
   LoggerBasic,
 } from "shared";
 import {
@@ -84,6 +83,7 @@ import {
   normalizeCopyLimit,
   sliceToCopyLimit,
 } from "../copyLimit/copyLimit.utils";
+import { $removeRangePastedOver, $removeRangeWhole } from "./markerEditDeletion.utils";
 import { ENGINE_MARKER_NAME_BYTES } from "./markerName.pattern";
 import { $isNoteCallerSlot } from "./noteCallerSlot.utils";
 import { paratext9HtmlToUsfm } from "./paratext9Clipboard.utils";
@@ -734,10 +734,48 @@ function $insertPastedTextIntoAttributeContext(
   // `$handlePasteForStandardView`.
   if (!resolved) return;
   // A range an annotation mark holds an end of is removed first, as for any paste
-  // (`$removeRangeHeldByMarks`): Lexical's replacement of a range whose ends a mark puts in
+  // (`$removeRangePastedOver`): Lexical's replacement of a range whose ends a mark puts in
   // different parents moves what follows the range's end into the start's parent.
-  $removeRangeHeldByMarks(selection, true);
-  selection.insertText(resolved.replace(/\n/g, " "));
+  $removeRangePastedOver(selection);
+  $typeOverRange(selection, resolved.replace(/\n/g, " "));
+}
+
+/**
+ * Replaces `selection`'s range with `text` as typing does: the text goes into the text the range
+ * starts in, then the rest of the range is removed. Lexical's own `insertText` removes the range
+ * first, and with it a text the range covers whole and the attribute run or span that text was the
+ * content of, so the text would land outside it.
+ *
+ * Mutating: call inside `editor.update()`.
+ */
+function $typeOverRange(selection: RangeSelection, text: string): void {
+  const [start, end] = selection.isBackward()
+    ? [selection.focus, selection.anchor]
+    : [selection.anchor, selection.focus];
+  const startNode = start.getNode();
+  const startText =
+    start.type === "element" && $isElementNode(startNode)
+      ? startNode.getChildAtIndex(start.offset)
+      : startNode;
+  const startOffset = start.type === "element" ? 0 : start.offset;
+  if (
+    selection.isCollapsed() ||
+    !text ||
+    !$isTextNode(startText) ||
+    startText.getMode() !== "normal"
+  ) {
+    selection.insertText(text);
+    return;
+  }
+  const endKey = end.key;
+  const endOffset = end.offset + (endKey === startText.getKey() ? text.length : 0);
+  const endType = end.type;
+  const typed = startText.spliceText(startOffset, 0, text);
+  const caret = startOffset + text.length;
+  selection.anchor.set(typed.getKey(), caret, "text");
+  selection.focus.set(endKey, endOffset, endType);
+  if (!selection.isCollapsed()) selection.removeText();
+  typed.select(caret, caret);
 }
 
 /**
@@ -1018,8 +1056,8 @@ export function $insertPastedText(
   const lines = normalized.split("\n");
   // A range an annotation mark holds an end of is removed first, so the insertions below type at
   // the caret it leaves rather than through Lexical's range replacement, which climbs out of a mark
-  // or past the node before it (`$removeRangeHeldByMarks`).
-  $removeRangeHeldByMarks(selection, true);
+  // or past the node before it (`$removeRangePastedOver`).
+  $removeRangePastedOver(selection);
   // A protected document never gains a paragraph from a paste: each newline becomes a single space
   // and the payload goes in as one insertion, so the block structure the user sees is exactly the
   // one they had. Every byte-level rule above still applied. Nor does the book (`\id`) line, where
@@ -1043,7 +1081,7 @@ export function $insertPastedText(
   // The selection is removed up front rather than relying on the first `insertText` to replace
   // it, since a payload whose first line is empty (a leading newline) inserts no text at all
   // and would otherwise split a still-selected range.
-  if (!selection.isCollapsed()) selection.removeText();
+  if (!selection.isCollapsed()) $removeRangeWhole(selection);
   const editor = $getEditor();
   lines.forEach((line, index) => {
     if (index > 0) {

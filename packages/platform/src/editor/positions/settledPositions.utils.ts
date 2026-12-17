@@ -910,7 +910,7 @@ function $livePointPastScope(
   scratchLocation: UsjDocumentLocation,
   viewOptions: ViewOptions,
 ): FragmentPoint | undefined {
-  const isScratchEnd = plan.scratch.getEditorState().read(() => {
+  const isScratchEnd = plan.scratch.read(() => {
     const [node, offset] = $getNodeFromLocation(scratchLocation, viewOptions);
     return $isRootNode(node) && offset !== undefined && offset >= node.getChildrenSize();
   });
@@ -937,7 +937,7 @@ function $livePointInScope(
   // The end of a settled item names the byte before it, so it stays with that byte rather than
   // with whatever the live bytes put after it.
   const scratchLocation = withContentIndexes(target.location, target.scratchIndexes);
-  const isItemEnd = target.plan.scratch.getEditorState().read(() => {
+  const isItemEnd = target.plan.scratch.read(() => {
     const [node, offset] = $getNodeFromLocation(scratchLocation, prepared.viewOptions);
     return (
       $isTextNode(node) &&
@@ -1005,24 +1005,17 @@ function $livePointThroughScope(
   )
     return $livePointOnNoteOwnBytes(plan.liveNodes[0], target.location, prepared.viewOptions);
   const scratchLocation = withContentIndexes(target.location, target.scratchIndexes);
-  const namesSomething = plan.scratch
-    .getEditorState()
-    .read(() => $namesSomethingInScratch(plan.settledOnlyRuns, scratchLocation, viewOptions));
+  const namesSomething = plan.scratch.read(() =>
+    $namesSomethingInScratch(plan.settledOnlyRuns, scratchLocation, viewOptions),
+  );
   if (!namesSomething) return undefined;
   const pastScope = $livePointPastScope(plan, scratchLocation, viewOptions);
   if (pastScope) return pastScope;
   const sides = pairedSides(plan);
   if (!sides) return $liveScopeFront(plan, logger);
-  const resolved = plan.scratch
-    .getEditorState()
-    .read(() =>
-      $resolveInScratch(
-        sides.scratchFragment,
-        plan.settledOnlyRuns,
-        scratchLocation,
-        context.tier2,
-      ),
-    );
+  const resolved = plan.scratch.read(() =>
+    $resolveInScratch(sides.scratchFragment, plan.settledOnlyRuns, scratchLocation, context.tier2),
+  );
   if (!resolved) return $liveScopeFront(plan, logger);
   if (resolved.kind === "preserved")
     return $livePointInPreservedRun(prepared, plan, sides, resolved, target.location, logger);
@@ -1360,15 +1353,13 @@ function $settledEndsBackward(
   const from = $settledTarget(prepared, start);
   const to = $settledTarget(prepared, end);
   if (from?.kind !== "scope" || to?.kind !== "scope" || from.plan !== to.plan) return undefined;
-  return from.plan.scratch
-    .getEditorState()
-    .read(() =>
-      $isPastEnd(
-        withContentIndexes(from.location, from.scratchIndexes),
-        withContentIndexes(to.location, to.scratchIndexes),
-        prepared.viewOptions,
-      ),
-    );
+  return from.plan.scratch.read(() =>
+    $isPastEnd(
+      withContentIndexes(from.location, from.scratchIndexes),
+      withContentIndexes(to.location, to.scratchIndexes),
+      prepared.viewOptions,
+    ),
+  );
 }
 
 /**
@@ -1666,11 +1657,9 @@ function $scratchLocationFromLivePoint(
     // Plain data only across the scratch boundary: a live node must never be carried into a
     // scratch read. The settle handed this subtree through unchanged, so a child path it does not
     // have means the live tree has moved on since the scope's settled copy was materialized.
-    const inPreservedRun = plan.scratch
-      .getEditorState()
-      .read(() =>
-        $settledLocationInPreservedRun(scratchFragment, settled, path, offset, viewOptions),
-      );
+    const inPreservedRun = plan.scratch.read(() =>
+      $settledLocationInPreservedRun(scratchFragment, settled, path, offset, viewOptions),
+    );
     if (inPreservedRun) return inPreservedRun;
     logger?.error("settled-position basis out of date — rebuilt");
     return undefined;
@@ -1694,9 +1683,9 @@ function $scratchLocationFromLivePoint(
   if (!anchored) return undefined;
   const literal = withinLiteral(plan.settledOnlyRuns, anchored.anchor);
   if (literal)
-    return plan.scratch
-      .getEditorState()
-      .read(() => $settledLocationInSpelling(literal.run, literal.within, viewOptions));
+    return plan.scratch.read(() =>
+      $settledLocationInSpelling(literal.run, literal.within, viewOptions),
+    );
   const toSettled = anchorAcrossLiteralsSnapped(alignment, anchored.anchor, "toSettled");
   const crossed = wsRunAcrossSuppliedBytes(
     alignment,
@@ -1714,7 +1703,7 @@ function $scratchLocationFromLivePoint(
   const addressDisplayBytes = !isUsjTextContentLocation(
     $getLocationFromNode(node, offset, viewOptions),
   );
-  return plan.scratch.getEditorState().read(() => {
+  return plan.scratch.read(() => {
     // A byte inside a typed closing glyph reports that closer, ahead of the caret addressing
     // below, which would move it past the glyph onto the content after it.
     const glyph = $closingGlyphByte(scratchFragment, crossed);
@@ -1904,9 +1893,9 @@ function $settledScopeFront(
   prepared: PreparedScopes,
   plan: SettleScopePlan,
 ): UsjDocumentLocation | undefined {
-  const scratchStart = plan.scratch
-    .getEditorState()
-    .read(() => $getLocationFromNode($getRoot(), 0, prepared.viewOptions));
+  const scratchStart = plan.scratch.read(() =>
+    $getLocationFromNode($getRoot(), 0, prepared.viewOptions),
+  );
   const indexes = settledPathFromScratch(
     plan,
     $settledScopePath(prepared, plan),
@@ -2020,7 +2009,7 @@ function $settledDocumentEnd(
   prepared: PreparedScopes,
   plan: SettleScopePlan,
 ): UsjDocumentLocation | undefined {
-  const scratchEnd = plan.scratch.getEditorState().read(() => {
+  const scratchEnd = plan.scratch.read(() => {
     const root = $getRoot();
     return $getLocationFromNode(root, root.getChildrenSize(), prepared.viewOptions);
   });

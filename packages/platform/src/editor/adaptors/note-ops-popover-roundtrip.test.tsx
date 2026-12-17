@@ -919,3 +919,95 @@ describe("popover save keeps an authored lone `~`", () => {
     30000,
   );
 });
+
+const para = (text: string, ...rest: MarkerContent[]): MarkerObject => ({
+  type: "para",
+  marker: "p",
+  content: [text, ...rest],
+});
+/** What can come before the edited note at the document's root. The editor holds some of these in an
+ * implied paragraph of its own, which the note's place in the delta must count. */
+const rootContentBefore: { [description: string]: MarkerContent[] } = {
+  nothing: [],
+  "a sidebar holding paragraphs": [
+    { type: "sidebar", marker: "esb", content: [para("sidebar text")] } as MarkerObject,
+  ],
+  "a sidebar holding a footnote": [
+    { type: "sidebar", marker: "esb", content: [para("side ", closedNoteUsj)] } as MarkerObject,
+  ],
+  "an empty periph": [{ type: "periph", alt: "Title Page", id: "title" } as MarkerObject],
+  "an optbreak": [{ type: "optbreak" } as MarkerObject],
+  "a top-level figure": [
+    {
+      type: "figure",
+      marker: "fig",
+      file: "a.jpg",
+      size: "col",
+      ref: "1.1",
+      content: ["cap"],
+    } as MarkerObject,
+  ],
+  "a top-level milestone": [{ type: "ms", marker: "ts-s", sid: "ts1" } as MarkerObject],
+  "top-level text": ["loose text"],
+  "a top-level footnote": [closedNoteUsj],
+  "several in a row": [
+    { type: "optbreak" } as MarkerObject,
+    { type: "ms", marker: "ts-s", sid: "ts1" } as MarkerObject,
+    { type: "periph", alt: "Title Page", id: "title" } as MarkerObject,
+    para("between"),
+    { type: "optbreak" } as MarkerObject,
+  ],
+};
+
+const popoverHostViews = EDITING_VIEWS.filter(({ name }) => isPopoverHostEnabled(name));
+
+forEachView(popoverHostViews, ({ view }) => {
+  describe.each(Object.entries(rootContentBefore))(
+    "a footnote edited after %s at the root",
+    (_label, items) => {
+      it("saves an edited footnote in place and changes nothing else", async () => {
+        const source: Usj = {
+          type: "USJ",
+          version: "3.1",
+          content: [
+            { type: "chapter", marker: "c", number: "1" },
+            ...structuredClone(items),
+            para("first ", structuredClone(closedNoteUsj), "after"),
+            para("last"),
+          ],
+        };
+        const index = findUsjNotes(source).length - 1;
+        const host = await renderEditor(optionsInView(view), source);
+        const loaded = structuredClone(requireDefined(host.editorRef.getUsj(), "loaded USJ"));
+
+        const popover = await renderEditor(popoverOptionsOver(view), PARAGRAPH_USJ);
+        const ops = requireDefined(host.editorRef.getNoteOps(index), "host ops") as DeltaOp[];
+        await act(async () => popover.editorRef.applyUpdate([ops[0], { delete: 1 }]));
+        await act(async () => {
+          popover.lexical.update(() => {
+            $selectEndOfFtContent();
+            const selection = $getSelection();
+            if (!$isRangeSelection(selection)) throw new Error("no range selection");
+            selection.insertText("EDITED");
+          });
+        });
+        const edited = requireDefined(popover.editorRef.getNoteOps(0), "edited ops");
+        const key = host.lexical
+          .getEditorState()
+          .read(() => requireDefined($findNotes()[index], "host note").getKey());
+        await act(async () => host.editorRef.replaceEmbedUpdate(key, edited));
+
+        const saved = requireDefined(host.editorRef.getUsj(), "saved USJ");
+        const expected = structuredClone(loaded);
+        const note = structuredClone(findUsjNotes(expected)[index]);
+        const ft = requireDefined(
+          note.content?.find((c): c is MarkerObject => typeof c !== "string" && c.marker === "ft"),
+          "ft",
+        );
+        ft.content = [`${String(ft.content?.[0])}EDITED`];
+        replaceUsjNote(expected, index, note);
+        expect(saved.content).toEqual(expected.content);
+      });
+    },
+  );
+});
