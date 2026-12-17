@@ -96,7 +96,7 @@ This is an Nx monorepo containing the Platform.Bible scripture editor package an
 
 - **`libs/shared`**: Core framework-agnostic editor functionality (nodes, plugins, converters)
 - **`libs/shared-react`**: React-specific components and plugins extending shared functionality
-- **`packages/platform`**: Scripture editor for Platform.Bible with commenting and collaboration features
+- **`packages/platform`**: Scripture editor for Platform.Bible with collaboration features
 - **`demos/platform`**: Demo app for the Platform.Bible scripture editor
 - **`packages/utilities`**: Data format conversion utilities (USJ/USX/USFM)
 

@@ -28,14 +28,17 @@ import {
   reset,
   serializeEditorState,
 } from "../adaptors/usj-editor.adaptor";
+import { TEST_MARK_TYPE } from "../editor-test.utils";
 import { MarkerObject, Usj } from "@eten-tech-foundation/scripture-utilities";
 import { act } from "@testing-library/react";
 import {
   $createRangeSelection,
   $getRoot,
+  $isElementNode,
   $setSelection,
   $isTextNode,
   LexicalEditor,
+  LexicalNode,
   TextNode,
 } from "lexical";
 import {
@@ -45,9 +48,9 @@ import {
   $isMarkerNode,
   $isNoteNode,
   $isParaNode,
+  $isTypedMarkNode,
   $isUnknownNode,
   $wrapSelectionInTypedMarkNode,
-  COMMENT_MARK_TYPE,
   getMarker as bundledGetMarker,
   getPendedDisplayOwners,
   NBSP,
@@ -166,16 +169,26 @@ function $typeLiteralPending(needle: string, literal: string): void {
   text.select(0, 0);
 }
 
-/** Wrap a comment mark over `word`, which must sit in one text node — the shape `CommentPlugin`
- * creates, and the one mark type the settled USJ carries (as a milestone pair), so a settle that
- * drops or misplaces it shows up in the document both halves are compared on. */
-function $commentOver(word: string, id: string): void {
+/** Wrap a mark over `word`, which must sit in one text node. The settled USJ carries no mark, so a
+ * row with one pins that both halves read through the text nodes the mark splits the word's text
+ * into and write the same document. */
+function $markOver(word: string, id: string): void {
   const text = $textContaining(word);
   const start = text.getTextContent().indexOf(word);
   const selection = $createRangeSelection();
   selection.anchor.set(text.getKey(), start, "text");
   selection.focus.set(text.getKey(), start + word.length, "text");
-  $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, id);
+  $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, id);
+}
+
+/** The text each mark in `editor` wraps, in document order. */
+function markedTexts(editor: LexicalEditor): string[] {
+  const $collect = (nodes: LexicalNode[]): string[] =>
+    nodes.flatMap((node) => [
+      ...($isTypedMarkNode(node) ? [node.getTextContent()] : []),
+      ...($isElementNode(node) ? $collect(node.getChildren()) : []),
+    ]);
+  return editor.getEditorState().read(() => $collect($getRoot().getChildren()));
 }
 
 /** A doc with two `\p` paragraphs, the first carrying `first` (defaults to a verse + body). */
@@ -395,26 +408,27 @@ const differentialShapes: DifferentialShape[] = [
         content.select(1, 1);
       },
     },
-    ...[
-      ["wj", true],
-      ["wx", true],
-      ["wj", false],
-      ["wx", false],
-    ].map(
-      ([renamed, withComment]): DifferentialShape => ({
+    ...(
+      [
+        ["wj", true],
+        ["wx", true],
+        ["wj", false],
+        ["wx", false],
+      ] as const
+    ).map(
+      ([renamed, withMark]): DifferentialShape => ({
         // The same kind of rename beside a typed literal that re-tokenizes the paragraph: the
         // paragraph is rebuilt around the renamed span (preserved whole when the new name is one
-        // the stylesheet does not declare), and a comment on the span's text stays on it.
-        name: `${view}: \\w renamed to \\${renamed} beside a pending literal${withComment ? ", with a comment on its text" : ""}`,
+        // the stylesheet does not declare), and a mark on the span's text splits that text.
+        name: `${view}: \\w renamed to \\${renamed} beside a pending literal${withMark ? ", with a mark on its text" : ""}`,
         expectSettled: (settled) => {
           expect(bytes(settled)).toContain(`"marker":"${renamed}"`);
           expect(bytes(settled)).not.toContain('"unmatched"');
-          if (withComment) expect(bytes(settled)).toContain('"sid":"c1"');
         },
         view,
         usj: twoParaUsj(["x ", { type: "char", marker: "w", content: ["grace"] }, " y"]),
         $edit: () => {
-          if (withComment) $commentOver("grace", "c1");
+          if (withMark) $markOver("grace", "c1");
           const glyph = $getRoot()
             .getAllTextNodes()
             .find((node) => $isMarkerNode(node) && node.getTextContent() === "\\w");
@@ -451,40 +465,37 @@ const differentialShapes: DifferentialShape[] = [
     },
   },
   {
-    // A comment over a word in the paragraph a literal is pending in. The mark is transparent to
-    // re-tokenization, so each half has to carry it across its own rebuild explicitly.
-    name: "comment mark in a paragraph a typed literal settles",
+    // A mark over a word in the paragraph a literal is pending in. The mark is transparent to
+    // re-tokenization, so each half has to read across the text nodes it splits.
+    name: "mark in a paragraph a typed literal settles",
     expectSettled: (settled) => {
       expect(bytes(settled)).toContain('"marker":"nd"');
-      expect(bytes(settled)).toContain('"c1"');
     },
     view: "standard",
     usj: twoParaUsj(["alpha bravo charlie"]),
     $edit: () => {
-      $commentOver("bravo", "c1");
+      $markOver("bravo", "c1");
       $typeLiteralPending(" charlie", " charlie \\nd LORD\\nd*");
     },
   },
   {
-    name: "comment mark in an expanded note's content a typed literal settles",
+    name: "mark in an expanded note's content a typed literal settles",
     expectSettled: (settled) => {
       expect(bytes(settled)).toContain('"marker":"bd"');
-      expect(bytes(settled)).toContain('"c1"');
     },
     view: "standard-expanded",
     usj: noteUsj([{ type: "char", marker: "fr", content: ["1.1"] }, "alpha bravo charlie"]),
     $edit: () => {
-      $commentOver("bravo", "c1");
+      $markOver("bravo", "c1");
       $typeLiteralPending(" charlie", " charlie \\bd body\\bd*");
     },
   },
   {
-    // A comment whose first covered byte is a preserved note: the note crosses the rebuild whole,
+    // A mark whose first covered byte is a preserved note: the note crosses the rebuild whole,
     // so the mark is re-extended over it by node identity rather than by bytes.
-    name: "comment mark beginning on a note in a paragraph a typed literal settles",
+    name: "mark beginning on a note in a paragraph a typed literal settles",
     expectSettled: (settled) => {
       expect(bytes(settled)).toContain('"marker":"nd"');
-      expect(bytes(settled)).toContain('"c1"');
     },
     view: "standard",
     usj: twoParaUsj([
@@ -503,67 +514,64 @@ const differentialShapes: DifferentialShape[] = [
       const selection = $createRangeSelection();
       selection.anchor.set(alpha.getKey(), alpha.getTextContentSize(), "text");
       selection.focus.set(bravo.getKey(), "bravo".length, "text");
-      $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+      $wrapSelectionInTypedMarkNode(selection, TEST_MARK_TYPE, "c1");
       $typeLiteralPending(" charlie", " charlie \\nd LORD\\nd*");
     },
   },
   {
-    // A comment past a footnote typed as plain text: live, the literal spells every one of its
-    // bytes, while the settled note is one preserved node — so each half has to line the two up to
-    // carry the comment onto the same word rather than drop it.
-    name: "comment mark after a typed footnote literal",
+    // A mark past a footnote typed as plain text: live, the literal spells every one of its bytes,
+    // while the settled note is one preserved node — so each half has to line the two up and read
+    // the marked word's split text back as the one string it was.
+    name: "mark after a typed footnote literal",
     expectSettled: (settled) => {
       expect(bytes(settled)).toContain('"marker":"f"');
-      expect(bytes(settled)).toContain('{"type":"ms","marker":"zmsc-s","sid":"c1"},"charlie"');
+      expect(bytes(settled)).toContain('}," bravo charlie"]');
     },
     view: "standard",
     usj: twoParaUsj(["alpha bravo charlie"]),
     $edit: () => {
-      $commentOver("charlie", "c1");
+      $markOver("charlie", "c1");
       $typeLiteralPending("alpha bravo ", "alpha \\f + \\ft note text\\f* bravo ");
     },
   },
   {
-    name: "comment mark after a typed footnote literal, notes expanded",
+    name: "mark after a typed footnote literal, notes expanded",
     expectSettled: (settled) => {
       expect(bytes(settled)).toContain('"marker":"f"');
-      expect(bytes(settled)).toContain('{"type":"ms","marker":"zmsc-s","sid":"c1"},"charlie"');
+      expect(bytes(settled)).toContain('}," bravo charlie"]');
     },
     view: "standard-expanded",
     usj: twoParaUsj(["alpha bravo charlie"]),
     $edit: () => {
-      $commentOver("charlie", "c1");
+      $markOver("charlie", "c1");
       $typeLiteralPending("alpha bravo ", "alpha \\f + \\ft note text\\f* bravo ");
     },
   },
   {
-    // The comment's two ends sit on either side of the literal, so the settled note lands between
-    // its milestones.
-    name: "comment mark spanning a typed footnote literal",
+    // The mark's two ends sit on either side of the literal, so the settled note lands inside it.
+    name: "mark spanning a typed footnote literal",
     expectSettled: (settled) => {
-      expect(bytes(settled)).toMatch(
-        /"zmsc-s","sid":"c1"\},"bravo ",\{"type":"note".*\}," charlie",\{"type":"ms","marker":"zmsc-e"/,
-      );
+      expect(bytes(settled)).toMatch(/"alpha bravo ",\{"type":"note".*\}," charlie delta"\]/);
     },
     view: "standard",
     usj: twoParaUsj(["alpha bravo charlie delta"]),
     $edit: () => {
-      $commentOver("bravo charlie", "c1");
+      $markOver("bravo charlie", "c1");
       $typeLiteralPending("bravo charlie", "bravo \\f + \\ft note text\\f* charlie");
     },
   },
   {
     // A note-content scope's own typed literal that settles into a preserved node: an endnote
     // typed inside a footnote's content tokenizes into a note nested in the note.
-    name: "comment mark after a typed note literal in an expanded note's content",
+    name: "mark after a typed note literal in an expanded note's content",
     expectSettled: (settled) => {
       expect(bytes(settled)).toContain('"marker":"fe"');
-      expect(bytes(settled)).toContain('{"type":"ms","marker":"zmsc-s","sid":"c1"},"charlie"');
+      expect(bytes(settled)).toContain('}," bravo charlie"]');
     },
     view: "standard-expanded",
     usj: noteUsj([{ type: "char", marker: "fr", content: ["1.1"] }, "alpha bravo charlie"]),
     $edit: () => {
-      $commentOver("charlie", "c1");
+      $markOver("charlie", "c1");
       $typeLiteralPending("alpha bravo ", "alpha \\fe + \\ft x\\fe* bravo ");
     },
   },
@@ -628,14 +636,14 @@ describe("differential settle — virtual mirror equals commit-then-read", () =>
   }
 });
 
-describe("differential settle — a comment inside a typed footnote literal", () => {
+describe("differential settle — a mark inside a typed footnote literal", () => {
   /**
-   * Type a footnote literal over the first paragraph's text with a comment over `word` inside
-   * it, then settle the paragraph both ways.
+   * Type a footnote literal over the first paragraph's text with a mark over `word` inside it, then
+   * settle the paragraph both ways.
    *
-   * A comment inside a literal splits the literal's text, and the engine settles a split literal
-   * the moment it sees it, so this shape never sits pending in a running editor. With no engine
-   * mounted it stays put, and both settles can be handed the same tree directly.
+   * A mark inside a literal splits the literal's text, and the engine settles a split literal the
+   * moment it sees it, so this shape never sits pending in a running editor. With no engine mounted
+   * it stays put, and both settles can be handed the same tree directly.
    */
   async function settleBothWays(view: keyof typeof VIEWS, word: string) {
     const viewOptions = VIEWS[view];
@@ -650,7 +658,7 @@ describe("differential settle — a comment inside a typed footnote literal", ()
         const text = $textContaining("alpha bravo charlie");
         text.setTextContent("alpha \\f + \\ft note text\\f* charlie");
         pendedKey = text.getKey();
-        $commentOver(word, "c1");
+        $markOver(word, "c1");
       },
       { discrete: true },
     );
@@ -675,14 +683,22 @@ describe("differential settle — a comment inside a typed footnote literal", ()
       isViewEnabled(REGISTRY_NAMES[view]),
     ),
   )(
-    "lands a comment on the literal's note content on the same content in the new note [%s]",
+    "lands a mark on the literal's note content on the same content in the new note [%s]",
     async (view) => {
-      const { mirror, live } = await settleBothWays(view, "note");
+      const { mirror, live, editor } = await settleBothWays(view, "note");
 
       expect(JSON.stringify(mirror)).toBe(JSON.stringify(live));
-      expect(bytes(live)).toContain(
-        '"content":[{"type":"ms","marker":"zmsc-s","sid":"c1"},"note",{"type":"ms","marker":"zmsc-e","eid":"c1"}," text"]',
-      );
+      expect(bytes(live)).toContain('"content":["note text"]');
+      expect(markedTexts(editor)).toEqual(["note"]);
+      expect(
+        editor.getEditorState().read(() =>
+          $getRoot()
+            .getAllTextNodes()
+            .find((text) => text.getTextContent() === "note")
+            ?.getParents()
+            .some($isNoteNode),
+        ),
+      ).toBe(true);
     },
   );
 
@@ -691,14 +707,14 @@ describe("differential settle — a comment inside a typed footnote literal", ()
       isViewEnabled(REGISTRY_NAMES[view]),
     ),
   )(
-    "carries a comment on the literal's caller onto the note's caller, never into its USJ [%s]",
+    "carries a mark on the literal's caller onto the note's caller, never into its USJ [%s]",
     async (view) => {
       const { mirror, live, editor } = await settleBothWays(view, "+");
 
       expect(JSON.stringify(mirror)).toBe(JSON.stringify(live));
       expect(bytes(live)).toContain('"type":"note","marker":"f","caller":"+"');
       expect(bytes(live)).not.toContain('"c1"');
-      // The typed `+` is kept as the note's caller, so the caller holds the comment itself: the
+      // The typed `+` is kept as the note's caller, so the caller holds the mark itself: the
       // collapsed view's caller decorator whole (it displays the note's caller), the expanded
       // view's editable caller text.
       expect(displayAnnotated(editor)).toEqual({ c1: ["+"] });
@@ -708,11 +724,11 @@ describe("differential settle — a comment inside a typed footnote literal", ()
 
 describe("differential settle — an emptied optbreak settling beside a typed literal", () => {
   /**
-   * Empty the first paragraph's optbreak and type `literal` over ` bravo `, with comments over
+   * Empty the first paragraph's optbreak and type `literal` over ` bravo `, with marks over
    * `head`, `alpha` and `charlie`, then settle both ways.
    *
    * The read-only settle splices the husk out of its output and rebuilds the paragraph without
-   * it, while the live fragment it captured the comments over still spells the husk's placeholder.
+   * it, while the live fragment it read the marks over still spells the husk's placeholder.
    * The engine removes an emptied husk as soon as the caret leaves it and settles a typed literal
    * as soon as the caret leaves THAT, so a running editor holds only one of the two pending at a
    * time; with no engine mounted both stay pending, and the mutating half is the engine's own
@@ -731,9 +747,9 @@ describe("differential settle — an emptied optbreak settling beside a typed li
     const pended = new Set<string>();
     editor.update(
       () => {
-        $commentOver("head", "c0");
-        $commentOver("alpha", "c1");
-        $commentOver("charlie", "c2");
+        $markOver("head", "c0");
+        $markOver("alpha", "c1");
+        $markOver("charlie", "c2");
         const husk = $getRoot().getChildren().find($isParaNode)?.getChildren().find($isUnknownNode);
         if (!husk) throw new Error("expected the optbreak");
         husk.getChildren().forEach((child) => child.remove());
@@ -756,31 +772,24 @@ describe("differential settle — an emptied optbreak settling beside a typed li
       },
       { discrete: true },
     );
-    return { mirror, live: usjOf(editor, viewOptions) };
+    return { mirror, live: usjOf(editor, viewOptions), editor };
   }
 
-  /** Each comment's start milestone sits right in front of its word. */
-  function expectCommentsOnTheirWords(settled: Usj | undefined): void {
-    const para = bytes(settled?.content?.[2]);
-    expect(para).not.toContain('"optbreak"');
-    expect(para).toContain('{"type":"ms","marker":"zmsc-s","sid":"c0"},"head"');
-    expect(para).toContain('{"type":"ms","marker":"zmsc-s","sid":"c1"},"alpha"');
-    expect(para).toContain('{"type":"ms","marker":"zmsc-s","sid":"c2"},"charlie"');
-  }
-
-  it("carries comments before and after a typed footnote literal", async () => {
-    const { mirror, live } = await settleBothWays(" bravo \\f + \\ft note text\\f* ");
+  it("carries marks before and after a typed footnote literal", async () => {
+    const { mirror, live, editor } = await settleBothWays(" bravo \\f + \\ft note text\\f* ");
 
     expect(bytes(live)).toContain('"marker":"f"');
-    expectCommentsOnTheirWords(live);
+    expect(bytes(live?.content?.[2])).not.toContain('"optbreak"');
+    expect(markedTexts(editor)).toEqual(["head", "alpha", "charlie"]);
     expect(JSON.stringify(mirror)).toBe(JSON.stringify(live));
   });
 
-  it("carries comments before and after a typed char literal", async () => {
-    const { mirror, live } = await settleBothWays(" bravo \\nd x\\nd* ");
+  it("carries marks before and after a typed char literal", async () => {
+    const { mirror, live, editor } = await settleBothWays(" bravo \\nd x\\nd* ");
 
     expect(bytes(live)).toContain('"marker":"nd"');
-    expectCommentsOnTheirWords(live);
+    expect(bytes(live?.content?.[2])).not.toContain('"optbreak"');
+    expect(markedTexts(editor)).toEqual(["head", "alpha", "charlie"]);
     expect(JSON.stringify(mirror)).toBe(JSON.stringify(live));
   });
 });

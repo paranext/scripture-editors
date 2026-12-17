@@ -74,7 +74,7 @@ function registerEveryPieceHandler(editor: LexicalEditor): () => void {
     editor.registerCommand(
       SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
       ({ nodes, selection }) => {
-        // A check result or a comment names one place; a pasted copy of its bytes is not it.
+        // An annotation (a check result, say) names one place; a pasted copy of its bytes is not it.
         $stripDisplayAnnotations(nodes);
         if (nodes.length > 0 && $isRangeSelection(selection) && !selection.isCollapsed()) {
           // A carrier an annotation cut is removed from as one text, as the uncut carrier is:

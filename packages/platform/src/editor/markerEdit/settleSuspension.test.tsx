@@ -94,8 +94,8 @@ function expectSettled(editor: LexicalEditor, parts: ReturnType<typeof $appendCh
 
 /**
  * What `EditorRef.setMarkerSettleSuspended` does. That method is a thin dispatch of this command
- * (`Editor.tsx`), forwarded by `MarginalRef` — driving the command here tests the mechanism; that
- * wiring is not covered by this file.
+ * (`Editor.tsx`) — driving the command here tests the mechanism; that wiring is not covered by this
+ * file.
  */
 async function setSuspended(editor: LexicalEditor, suspended: boolean): Promise<void> {
   await act(async () => {

@@ -211,8 +211,8 @@ export function $usjToBlock(
       // in whichever fragment holds that item (its end only in the last fragment). An offset past
       // even the last fragment's own count still names the same "end of container" position every
       // other out-of-range index there does (mirroring `$contentEndLocation`'s clamp), rather than
-      // naming nothing: a comment milestone consumed into the surrounding text run, say, can leave
-      // the source's logical item count short of the raw USJ item count that produced the offset.
+      // naming nothing: the source's logical item count can fall short of the raw USJ item count
+      // that produced the offset.
       if (isUsjTextContentLocation(location)) {
         const item = location.offset - unit.usjBase;
         if (item < 0 || (!unit.isSourceEnd && item >= unit.count)) continue;

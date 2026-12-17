@@ -1,4 +1,3 @@
-import { initialize } from "./adaptors/usj-editor.adaptor";
 import { usfmToPlainProse } from "./plainTextPaste.utils";
 import { createMarkerLookup, defaultStyleInfo, LoggerBasic, MarkerLookup } from "shared";
 
@@ -274,21 +273,8 @@ describe("usfmToPlainProse", () => {
     expect(prose('n Pilate"\\*quoted \\nd Lord\\nd* end')).toBe('n Pilate"\\*quoted Lord end');
   });
 
-  it("writes no prose for milestones and comments, and reports no comment ids", () => {
-    const addMissingComments = vi.fn<(usjCommentIds: string[]) => void>();
-    // Installs the spy as the adaptor's comment callback, as a loaded editor does. The conversion
-    // is throwaway, so it must not re-report that load's comment ids (a thread deleted since would
-    // come back as a placeholder), nor report the pasted comment's own.
-    initialize({ addMissingComments }, undefined);
-    try {
-      expect(prose('a \\qt-s |sid="x"\\*b\\qt-e\\* c')).toBe("a b c");
-      expect(prose('a \\zmsc-s |sid="c1"\\*b\\zmsc-e |eid="c1"\\* c')).toBe("a b c");
-      expect(addMissingComments).not.toHaveBeenCalled();
-    } finally {
-      // `initialize` ignores undefined, so this does not uninstall the spy. That is harmless:
-      // Vitest isolates files, and no later test in this file serializes.
-      initialize(undefined, undefined);
-    }
+  it("writes no prose for a milestone", () => {
+    expect(prose('a \\qt-s |sid="x"\\*b\\qt-e\\* c')).toBe("a b c");
   });
 
   it("leaves the text unchanged, and logs an error, when the conversion throws", () => {

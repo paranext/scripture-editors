@@ -173,9 +173,6 @@ function useAnnotations(editor: LexicalEditor, markNodeMap: Map<string, Set<Node
               }
 
               for (const [type, ids] of Object.entries(typedIDs)) {
-                // Skip reserved types as they will handle their own keys.
-                if (TypedMarkNode.isReservedType(type)) continue;
-
                 for (const id of ids) {
                   let markNodeKeys = markNodeMap.get(getTypeIDMapKey(type, id));
                   typedIDs[type] = ids;
@@ -344,12 +341,6 @@ export const AnnotationPlugin = forwardRef(function AnnotationPlugin<TLogger ext
       onMouseEnter?: TypedMarkOnMouseEnter,
       onMouseLeave?: TypedMarkOnMouseLeave,
     ) {
-      if (TypedMarkNode.isReservedType(type))
-        throw new Error(
-          `setAnnotation: Can't directly set this reserved annotation type '${type}'.` +
-            " Use the appropriate plugin instead.",
-        );
-
       editor.update(
         () => {
           // Apply the annotation to the selected range. This first resolution only decides whether
@@ -395,12 +386,6 @@ export const AnnotationPlugin = forwardRef(function AnnotationPlugin<TLogger ext
     },
 
     removeAnnotation(type, id) {
-      if (TypedMarkNode.isReservedType(type))
-        throw new Error(
-          `removeAnnotation: Can't directly remove this reserved annotation type '${type}'.` +
-            " Use the appropriate plugin instead.",
-        );
-
       const markNodeKeys = markNodeMap.get(getTypeIDMapKey(type, id));
       const noMarks = markNodeKeys === undefined || markNodeKeys.size === 0;
       if (noMarks && displayIndex.keysFor(type, id).size === 0) return;

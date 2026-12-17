@@ -12,12 +12,6 @@ import {
   Spread,
 } from "lexical";
 
-export const STARTING_MS_COMMENT_MARKER = "zmsc-s";
-export const ENDING_MS_COMMENT_MARKER = "zmsc-e";
-
-/** Milestone markers used to mark a comment annotation */
-const milestoneCommentMarkers = [STARTING_MS_COMMENT_MARKER, ENDING_MS_COMMENT_MARKER];
-
 /** @see https://docs.usfm.bible/usfm/3.1/ms/index.html */
 const VALID_MILESTONE_MARKERS = [
   "ts-s",
@@ -37,9 +31,6 @@ const VALID_MILESTONE_MARKERS = [
   "qt5-e",
   "qt-s",
   "qt-e",
-  // custom markers used for annotations
-  STARTING_MS_COMMENT_MARKER,
-  ENDING_MS_COMMENT_MARKER,
 ] as const;
 
 export const MILESTONE_VERSION = 1;
@@ -257,10 +248,6 @@ export class MilestoneNode extends DecoratorNode<string> {
   override isKeyboardSelectable(): false {
     return false;
   }
-}
-
-export function isMilestoneCommentMarker(marker: string) {
-  return milestoneCommentMarkers.includes(marker);
 }
 
 export function $createMilestoneNode(

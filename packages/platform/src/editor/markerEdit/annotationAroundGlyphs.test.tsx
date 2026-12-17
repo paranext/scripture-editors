@@ -29,7 +29,6 @@ import {
   $isMarkerNode,
   $isTypedMarkNode,
   $wrapSelectionInTypedMarkNode,
-  COMMENT_MARK_TYPE,
   NBSP,
   TypedMarkNode,
 } from "shared";
@@ -203,22 +202,7 @@ describe.each<[string, AnnotationRange, string[]]>([
   });
 });
 
-describe("a comment starting at a char span's opening marker", () => {
-  /** `content` with every comment milestone (`zmsc`) left out and the text on either side of each
-   * rejoined, at every depth — the document as it reads without the comment. */
-  function withoutComments(content: MarkerContent[]): MarkerContent[] {
-    const out: MarkerContent[] = [];
-    content.forEach((item) => {
-      if (typeof item === "object" && item.marker?.startsWith("zmsc")) return;
-      const last = out[out.length - 1];
-      if (typeof item === "string" && typeof last === "string") out[out.length - 1] = last + item;
-      else if (typeof item === "object" && item.content)
-        out.push({ ...item, content: withoutComments(item.content) });
-      else out.push(item);
-    });
-    return out;
-  }
-
+describe("an annotation starting at a char span's opening marker", () => {
   it.each<[string, MarkerContent, string]>([
     [
       "a nested span",
@@ -234,7 +218,7 @@ describe("a comment starting at a char span's opening marker", () => {
         const selection = $createRangeSelection();
         selection.anchor.set($textContaining("\\nd").getKey(), 0, "text");
         selection.focus.set($textContaining(" made").getKey(), " ma".length, "text");
-        $wrapSelectionInTypedMarkNode(selection, COMMENT_MARK_TYPE, "c1");
+        $wrapSelectionInTypedMarkNode(selection, "external-test", "c1");
       });
       await Promise.resolve();
       await Promise.resolve();
@@ -247,7 +231,7 @@ describe("a comment starting at a char span's opening marker", () => {
     ).toBe(display);
     const para = mounted.ref.current?.getUsj()?.content[2];
     if (typeof para !== "object" || !para.content) throw new Error("expected the first paragraph");
-    expect(withoutComments(para.content)).toEqual(["the ", nd, " made"]);
+    expect(para.content).toEqual(["the ", nd, " made"]);
   });
 });
 

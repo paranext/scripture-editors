@@ -7,10 +7,6 @@
  * computation assumes its items line up one-to-one with the USJ content entries the exporter
  * produces. This suite pins that agreement over representative trees: for each tree, both
  * projections must yield the same item count, kinds, and coalesced text.
- *
- * Known deliberate exclusion (documented on `$getLogicalContentItems`): comment-type
- * TypedMarkNodes, whose milestone serialization is deprecated and pending removal — the trees
- * here use non-comment annotation types.
  */
 // Reaching inside only for tests.
 // eslint-disable-next-line @nx/enforce-module-boundaries

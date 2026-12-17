@@ -59,7 +59,7 @@ export interface PlainProseOptions {
  *
  * Needs no live editor and is safe outside any update. It serializes through the USJ adaptor, whose
  * collaborators are module-wide: it sets the adaptor's view options and logs through the logger of
- * whichever editor initialized it last, but reports no comment ids to that editor.
+ * whichever editor initialized it last.
  */
 export function usfmToPlainProse(text: string, options: PlainProseOptions): string {
   if (!text.includes("\\")) return text;
@@ -104,14 +104,10 @@ export function usfmToPlainProse(text: string, options: PlainProseOptions): stri
         throw error;
       },
     });
-    // A throwaway conversion, so it reports no comment ids to the loaded editor's comment store.
-    // Removing milestones first also keeps a pasted comment milestone's id out of the ids the
-    // adaptor collects.
     const state = editor.parseEditorState(
       serializeEditorState(
         { type: "USJ", version: "3.1", content: proseContent(content) },
         hiddenOptions,
-        false,
       ),
     );
     const { shown, prose } = state.read(
