@@ -1251,10 +1251,13 @@ describe("a \\va value deletion on the commit after an applied update that moved
 
     // The user deletes the `\va` value with the caret elsewhere. Removing a piece inside the wrapper
     // neither dirties the verse nor leaves a shape the engine pends from the tree alone, so the
-    // pend below comes only from the engine's destroyed-owner listener.
+    // pend below comes only from the engine's destroyed-owner listener. The edit carries the
+    // apply's tag, as it does when Lexical keeps the tag of a commit that changed nothing but the
+    // caret for the next commit; the tag must not make it remote.
     act(() =>
       editor.update(
         () => {
+          $addUpdateTag(DELTA_CHANGE_TAG);
           $verseAttributeRunPieces($firstVerse(), "va").value?.remove();
           $bodyTextNode().select(0, 0);
         },

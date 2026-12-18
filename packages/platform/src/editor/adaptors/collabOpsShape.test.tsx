@@ -6,7 +6,7 @@
  */
 import { editorView } from "../editorViews.test-helpers";
 import { mountViewEditor } from "../settledGetUsj.test-helpers";
-import { Usj } from "@eten-tech-foundation/scripture-utilities";
+import { MarkerObject, Usj } from "@eten-tech-foundation/scripture-utilities";
 import { getEditorDelta } from "shared-react";
 
 const usj: Usj = {
@@ -17,7 +17,8 @@ const usj: Usj = {
     { type: "chapter", marker: "c", number: "1" },
     { type: "para", marker: "p", content: ["a"] },
     { type: "optbreak" },
-    { type: "ref", loc: "MRK 9:50", content: ["Mk 9.50"] },
+    // `ref` is a wrapper USJ adds; the USJ types do not model its `loc`.
+    { type: "ref", loc: "MRK 9:50", content: ["Mk 9.50"] } as MarkerObject,
     {
       type: "sidebar",
       marker: "esb",

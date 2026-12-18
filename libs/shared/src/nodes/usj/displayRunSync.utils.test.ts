@@ -127,7 +127,15 @@ describe("$syncDisplayRun (char) around an applied update", () => {
     // An apply whose ops the tree already reflects commits only the caret.
     applyRemote(editor, () => $getRoot().selectEnd());
 
-    editor.update(() => $deleteRunAndSync(char), { discrete: true });
+    // The user's edit carries the apply's tag, as it does when Lexical keeps the tag of a commit
+    // that changed nothing but the caret for the next commit. The tag must not make it remote.
+    editor.update(
+      () => {
+        $addUpdateTag(DELTA_CHANGE_TAG);
+        $deleteRunAndSync(char);
+      },
+      { discrete: true },
+    );
 
     editor.getEditorState().read(() => {
       expect(char.getChildren().at(-2)?.getTextContent()).toBe(`${NBSP}Lord`);

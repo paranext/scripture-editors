@@ -2964,13 +2964,18 @@ describe("paragraph gutter markers are arrow stops at a paragraph's edges", () =
     );
   }
 
+  // Each caret is where Lexical would answer the key itself, beside the paragraph's leading marker:
+  // Home anywhere in the paragraph, End only at the paragraph's start.
   it.each(["Home", "End"])("leaves %s to the browser", async (key) => {
+    let para!: ParaNode;
     let text!: TextNode;
     const { editor } = await gutterEnvironment(() => {
       text = $createTextNode("first");
-      $getRoot().append($createGutterParaNode("p", text, $createImmutableVerseNode("2")));
+      para = $createGutterParaNode("p", text, $createImmutableVerseNode("2"));
+      $getRoot().append(para);
     });
-    updateSelection(editor, text, 3);
+    const [caretNode, caretOffset] = key === "Home" ? [text, 3] : [para, 0];
+    updateSelection(editor, caretNode, caretOffset);
     const onKeyDown = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
     document.addEventListener("keydown", onKeyDown);
 
@@ -2978,7 +2983,7 @@ describe("paragraph gutter markers are arrow stops at a paragraph's edges", () =
 
     document.removeEventListener("keydown", onKeyDown);
     expect(onKeyDown).toHaveReturnedWith(false);
-    editor.getEditorState().read(() => $expectSelectionToBe(text, 3));
+    editor.getEditorState().read(() => $expectSelectionToBe(caretNode, caretOffset));
   });
 
   /** `\p first`, `\li2 \v 2 second`, `\q1 third`, with the caret placed by `place`. */

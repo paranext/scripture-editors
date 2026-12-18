@@ -1067,7 +1067,7 @@ export function $insertPastedText(
     return;
   }
   if (lines.length < 2) {
-    selection.insertText(normalized);
+    $typeOverRange(selection, normalized);
     return;
   }
   // The engine's own INSERT_PARAGRAPH_COMMAND handler arms `splitExpected` for each dispatch

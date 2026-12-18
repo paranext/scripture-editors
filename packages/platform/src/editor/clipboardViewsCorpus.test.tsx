@@ -278,8 +278,8 @@ function withoutEmptySidsIn(content: Item[], first: number, last = first): Item[
   });
 }
 
-/** `content` with each paragraph a sidebar was put inside split around it, as a document holds one:
- * the text after the sidebar is a paragraph of the same marker, with no space at its start. */
+/** `content` with each paragraph a sidebar was put inside split around it, as Simple view splits
+ * one: the text after the sidebar is a paragraph of the same marker, with no space at its start. */
 function splitAroundSidebars(content: Item[]): Item[] {
   return content.flatMap((block) => {
     if (typeof block === "string" || block.type !== "para") return [block];
@@ -1517,8 +1517,10 @@ async function runRangeRow(row: RangeRow, usj: Usj): Promise<void> {
       contextAt(original, destination),
     );
     const settled = settledAfterPaste(row, destination, inserted);
+    const pastedContent = plain(insertFragment(original, destination, inserted, options));
+    // Only Simple view splits a paragraph around a pasted sidebar; the others keep it inside.
     const expected = settled(
-      splitAroundSidebars(plain(insertFragment(original, destination, inserted, options))),
+      row.viewName === "paragraph-structure" ? splitAroundSidebars(pastedContent) : pastedContent,
     );
     expect(settled(contentOf(mounted)), "after the paste").toEqual(expected);
     expect(onRemoved, "notices").toHaveBeenCalledTimes(notices);

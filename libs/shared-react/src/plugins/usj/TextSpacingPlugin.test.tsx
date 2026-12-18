@@ -495,13 +495,11 @@ describe("TextSpacingPlugin", () => {
       $getRoot().append($createParaNode().append(unknownNode, $createImmutableVerseNode("1")));
     });
 
-    await act(async () => {
-      editor.update(() => {
-        const typed = $createTextNode("d");
-        innerTextNode.insertAfter(typed);
-        typed.select(1, 1);
-      });
-    });
+    // Type at the end of the token text, which puts the letter in a node of its own;
+    // typing inside a token replaces the token, so it is not typed into. `innerTextNode` defined
+    // by the test environment.
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    await typeTextAtSelection(editor, "d", innerTextNode!, 3);
 
     editor.getEditorState().read(() => {
       const para = $getRoot().getFirstChild();
