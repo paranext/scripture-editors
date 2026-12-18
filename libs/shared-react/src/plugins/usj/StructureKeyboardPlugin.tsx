@@ -9,6 +9,7 @@ import {
   $narrowSelectionPastGutterGlyph,
   $paraDeleteEffect,
   $paraDeleteIntent,
+  $looseParaMarker,
   $placeCaretAtEnd,
   $rangeSnapshot,
   $insertsOnlyParagraphSeparators,
@@ -396,14 +397,17 @@ export function StructureKeyboardPlugin({
       // replaces it, pasted spans are recorded and display annotations stripped, and the
       // display-annotation index splits a carrier an annotation cut into pieces at the caret, as the
       // insertion splits an uncut one.
-      if (
-        $isRangeSelection(selection) &&
-        !editor.dispatchCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, {
-          nodes: sanitized,
-          selection,
-        })
-      )
-        selection.insertNodes(sanitized);
+      if ($isRangeSelection(selection)) {
+        const $markLooseParas = $looseParaMarker(selection);
+        if (
+          !editor.dispatchCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, {
+            nodes: sanitized,
+            selection,
+          })
+        )
+          selection.insertNodes(sanitized);
+        $markLooseParas();
+      }
       event.preventDefault();
       return true;
     };

@@ -278,6 +278,24 @@ function withoutEmptySidsIn(content: Item[], first: number, last = first): Item[
   });
 }
 
+/** `content` with each paragraph a sidebar was put inside split around it, as a document holds one:
+ * the text after the sidebar is a paragraph of the same marker, with no space at its start. */
+function splitAroundSidebars(content: Item[]): Item[] {
+  return content.flatMap((block) => {
+    if (typeof block === "string" || block.type !== "para") return [block];
+    const items = block.content ?? [];
+    const at = items.findIndex((item) => typeof item !== "string" && item.type === "sidebar");
+    if (at < 0) return [block];
+    const [first, ...rest] = items.slice(at + 1);
+    const after = typeof first === "string" ? [first.trimStart(), ...rest] : [first, ...rest];
+    return [
+      { ...block, content: items.slice(0, at) },
+      items[at],
+      ...splitAroundSidebars([{ type: "para", marker: block.marker, content: after }]),
+    ];
+  });
+}
+
 /** A plain JSON copy: drops the identity the model tracks, and `undefined` fields an export never
  * carries. */
 function plain(content: Item[]): Item[] {
@@ -1499,7 +1517,9 @@ async function runRangeRow(row: RangeRow, usj: Usj): Promise<void> {
       contextAt(original, destination),
     );
     const settled = settledAfterPaste(row, destination, inserted);
-    const expected = settled(plain(insertFragment(original, destination, inserted, options)));
+    const expected = settled(
+      splitAroundSidebars(plain(insertFragment(original, destination, inserted, options))),
+    );
     expect(settled(contentOf(mounted)), "after the paste").toEqual(expected);
     expect(onRemoved, "notices").toHaveBeenCalledTimes(notices);
     if (notices > 0) expect(onRemoved).toHaveBeenCalledWith({ source: "paste", removed });

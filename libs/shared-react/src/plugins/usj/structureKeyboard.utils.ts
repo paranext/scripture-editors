@@ -21,11 +21,13 @@ import {
 import {
   $caretHostAtBoundary,
   $createImpliedParaNode,
+  $createParaNode,
   $getSelectableParaMarker,
   $getSelectedParaMarkerPara,
   $isCaretHost,
   $isGutterMarkerNode,
   $isImmutableChapterNode,
+  $isImpliedParaNode,
   $isMarkerNode,
   $isMarkerTrailingSeparator,
   $isParaLikeNode,
@@ -935,4 +937,30 @@ function $holdsContent(node: LexicalNode): boolean {
  */
 export function $insertsOnlyParagraphSeparators(nodes: LexicalNode[]): boolean {
   return !nodes.some($holdsContent);
+}
+
+/**
+ * Prepares an insertion that may put a block (a sidebar) inside the paragraph at `selection`'s
+ * start. Lexical splits the paragraph around the block and leaves the text that follows it in a
+ * paragraph with no marker, which would be saved as part of the block before it.
+ *
+ * Read-only itself; the returned function mutates: call both inside one `editor.update()`.
+ *
+ * @returns A function to call after the insertion, which gives that text the split paragraph's
+ *   marker.
+ */
+export function $looseParaMarker(selection: RangeSelection): () => void {
+  const start = selection.isBackward() ? selection.focus : selection.anchor;
+  const end = selection.isBackward() ? selection.anchor : selection.focus;
+  const para = $findMatchingParent(start.getNode(), $isParaNode);
+  const following = end.getNode().getTopLevelElement()?.getNextSibling() ?? null;
+  return () => {
+    if (!para?.isAttached()) return;
+    let block = para.getNextSibling();
+    while (block && !block.is(following)) {
+      const next = block.getNextSibling();
+      if ($isImpliedParaNode(block)) block.replace($createParaNode(para.getMarker()), true);
+      block = next;
+    }
+  };
 }
