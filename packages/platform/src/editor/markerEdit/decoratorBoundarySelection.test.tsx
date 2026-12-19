@@ -189,6 +189,48 @@ async function releasePointer(editor: LexicalEditor): Promise<void> {
   await flushQueuedEvents();
 }
 
+/**
+ * An event shaped like a primary-button mouse pointer or mouse event. Lexical runs its own mouse
+ * drag handling (`$moveMouseDragFocus` in lexical/LexicalEvents) only for events that say they come
+ * from a mouse, and jsdom has no `PointerEvent` to carry `pointerType`, so the fields are set here.
+ */
+function mouseEvent(type: string, fields: Record<string, unknown>): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  for (const [key, value] of Object.entries({ pointerType: "mouse", button: 0, ...fields }))
+    Object.defineProperty(event, key, { value });
+  return event;
+}
+
+/**
+ * A mouse press at `start`, then one move to each point of `moves` with the button held, then the
+ * release — the event sequence Chromium sends, so Lexical's own mouse drag handling runs as it does
+ * in the app. The DOM selection at each step is placed as the browser would leave it.
+ */
+async function mouseSelect(
+  editor: LexicalEditor,
+  start: [Node, number],
+  moves: [Node, number][] = [],
+): Promise<void> {
+  const root = editor.getRootElement();
+  if (!root) throw new Error("the editor rendered no root element");
+  const fire = async (target: EventTarget, event: Event) => {
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+  };
+  await fire(root, mouseEvent("pointerdown", { buttons: 1 }));
+  await fire(root, mouseEvent("mousedown", { buttons: 1, detail: 1 }));
+  await dragSelect(start[0], start[1], start[0], start[1]);
+  for (const [node, offset] of moves) {
+    await fire(document, mouseEvent("pointermove", { buttons: 1, clientX: 0, clientY: 0 }));
+    await dragSelect(start[0], start[1], node, offset);
+  }
+  await fire(document, mouseEvent("pointerup", { buttons: 0, clientX: 0, clientY: 0 }));
+  await flushQueuedEvents();
+  // The materialization's own DOM write queues a further `selectionchange`; see `dragSelect`.
+  await flushQueuedEvents();
+}
+
 /** `{ anchorNode, anchorOffset, focusNode, focusOffset }` of the document's DOM selection — the four
  * properties the browser owns, and the ones a repair must be able to leave alone. */
 function domSelectionPoints(): {
@@ -474,6 +516,47 @@ describe("a selection landing inside a read-only construct's decorator glyphs", 
       anchorOffset: 1,
       focusNode: dom.caption,
       focusOffset: 1,
+    });
+  });
+
+  it("carries the whole attribute run when a MOUSE drag runs into it", async () => {
+    const { lexical } = await mountStandardViewEditor(figureUsj);
+    const dom = figureDom(lexical);
+
+    // Lexical answers a mouse drag whose end lands inside a decorator itself — back to the previous
+    // selection and beside the decorator — which would end this selection after `ap`'s first letter.
+    await mouseSelect(
+      lexical,
+      [dom.caption, 1],
+      [
+        [dom.caption, 2],
+        [dom.attributes, 5],
+      ],
+    );
+
+    expect(selectionPoints(lexical).focus).toEqual({
+      key: figureNode(lexical).getKey(),
+      offset: 3,
+      type: "element",
+    });
+    expect(await copiedText(lexical)).toBe(`ap${ATTRIBUTES}`);
+  });
+
+  it("puts a MOUSE click's caret on the nearer side of the glyph it was clicked in", async () => {
+    const { lexical } = await mountStandardViewEditor(figureUsj);
+    const dom = figureDom(lexical);
+    const captionKey = lexical
+      .getEditorState()
+      .read(() => figureNode(lexical).getChildAtIndex(1)?.getKey());
+
+    // Lexical puts a mouse press inside an inline decorator before it. The trailing half of the
+    // opener glyph is nearer its trailing boundary, which the release writes to the DOM and Lexical
+    // reads back as the start of the caption after it.
+    await mouseSelect(lexical, [dom.opener, 4]);
+
+    expect(selectionPoints(lexical)).toEqual({
+      anchor: { key: captionKey, offset: 0, type: "text" },
+      focus: { key: captionKey, offset: 0, type: "text" },
     });
   });
 });

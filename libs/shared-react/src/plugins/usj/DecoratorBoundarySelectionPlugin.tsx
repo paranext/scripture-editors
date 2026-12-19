@@ -117,6 +117,37 @@ function $decoratorBoundary(
 }
 
 /**
+ * Whether the DOM event being dispatched is one the browser moves or reports its selection with —
+ * a `selectionchange` or a pointer event — so the DOM selection is the browser's current one rather
+ * than a commit behind the editor state. Lexical tells its own DOM-driven updates apart the same
+ * way, by `window.event`.
+ */
+function isBrowserSelectionEvent(editor: LexicalEditor): boolean {
+  const type = editor.getRootElement()?.ownerDocument.defaultView?.event?.type;
+  return type === "selectionchange" || (type?.startsWith("pointer") ?? false);
+}
+
+/**
+ * Whether either end of the DOM selection is strictly inside a decorator this plugin snaps, so a
+ * resolved selection Lexical made of it clips that decorator.
+ *
+ * Mutating context only in the sense that it reads the active editor state; it changes nothing.
+ */
+function $hasDomEndInsideDecorator(editor: LexicalEditor): boolean {
+  const rootElement = editor.getRootElement();
+  const domSelection = getDOMSelection(rootElement?.ownerDocument.defaultView ?? null);
+  if (!domSelection || domSelection.rangeCount === 0) return false;
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = domSelection;
+  if (!anchorNode || !focusNode) return false;
+  if (!isSelectionWithinEditor(editor, anchorNode, focusNode)) return false;
+  const isCollapsed = domSelection.isCollapsed;
+  return [
+    { node: anchorNode, offset: anchorOffset },
+    { node: focusNode, offset: focusOffset },
+  ].some((point) => $decoratorBoundary(editor, point, "before", isCollapsed) !== undefined);
+}
+
+/**
  * Hand Lexical the selection it refused to resolve, with each end that lands inside a decorator moved
  * to that decorator's own boundaries.
  *
@@ -134,11 +165,19 @@ function $snapSelectionToDecoratorBoundaries(
   editor: LexicalEditor,
   isPointerDown: boolean,
 ): boolean {
-  // Only an UNRESOLVED arrival is this plugin's business. A DOM point inside a decorator always
-  // nulls the WHOLE selection (see the plugin doc comment), so a selection Lexical did produce
-  // cannot have an end inside one — and reading the DOM over it would clobber a caret that
+  // With no button down, only an UNRESOLVED arrival is this plugin's business. A DOM point inside a
+  // decorator nulls the WHOLE selection (see the plugin doc comment), so a selection Lexical did
+  // produce cannot have an end inside one — and reading the DOM over it would clobber a caret that
   // something else placed deliberately, since a programmatic move leaves the DOM a commit behind.
-  if ($getSelection()) return false;
+  //
+  // A mouse press or drag is the exception. Lexical moves an end the browser put inside an inline
+  // decorator itself (`$moveMouseDragFocus` in lexical/LexicalEvents): a press goes before the
+  // decorator, and a drag goes back to the previous selection and then beside the decorator, on the
+  // half the pointer is over. That resolves the selection, but clips the glyph instead of carrying it
+  // whole, so while the button is down the DOM points are read over Lexical's answer — but only in
+  // an update the browser's own selection or pointer event started, where the DOM is current. A
+  // programmatic move mid-drag still leaves the DOM a commit behind.
+  if ($getSelection() && !(isPointerDown && isBrowserSelectionEvent(editor))) return false;
 
   const rootElement = editor.getRootElement();
   const domSelection = getDOMSelection(rootElement?.ownerDocument.defaultView ?? null);
@@ -207,7 +246,10 @@ function $snapSelectionToDecoratorBoundaries(
  * `$internalResolveSelectionPoints` then nulls the WHOLE selection, not just that end. On commit,
  * `updateDOMSelection` calls `domSelection.removeAllRanges()` because the previous selection was
  * inside the editor, so the visible selection is destroyed too. (A Lexical upgrade that changes
- * either function is the thing to re-read before trusting this plugin.)
+ * either function is the thing to re-read before trusting this plugin.) A mouse press or drag is
+ * the exception: Lexical moves such an end beside the decorator itself, clipping the glyph, so while
+ * a button is down this plugin repairs a resolved selection too (see
+ * {@link $snapSelectionToDecoratorBoundaries}).
  *
  * That matters because Standard view renders read-only USFM bytes as decorators whose glyph text is
  * an ordinary DOM text child of the decorator's own element: an `UnknownNode`'s `\fig `, its
@@ -325,7 +367,29 @@ export function DecoratorBoundarySelectionPlugin(): null {
   }, [editor]);
 
   useEffect(() => {
+    // Mid-drag, Lexical can answer an end inside a decorator with the selection it already had,
+    // which it does not announce again, so the repair would never run. Announced here instead, in
+    // the capture phase so the DOM points are still the browser's.
+    const announceDragIntoDecorator = () => {
+      if (!isPointerDown.current) return;
+      if (!editor.read(() => $hasDomEndInsideDecorator(editor))) return;
+      editor.update(() => editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined), {
+        discrete: true,
+      });
+    };
     return mergeRegister(
+      editor.registerRootListener((rootElement, prevRootElement) => {
+        prevRootElement?.ownerDocument.removeEventListener(
+          "selectionchange",
+          announceDragIntoDecorator,
+          true,
+        );
+        rootElement?.ownerDocument.addEventListener(
+          "selectionchange",
+          announceDragIntoDecorator,
+          true,
+        );
+      }),
       registerUnresolvedSelectionAnnouncer(editor),
       editor.registerCommand(
         SELECTION_CHANGE_COMMAND,
